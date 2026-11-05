@@ -1,0 +1,594 @@
+openapi: 3.1.0
+info:
+  title: catalog
+  version: 0.1.0
+  description: |
+    Contrato HTTP de referência do serviço `catalog` no bloco 001 (RF-01 a RF-09, RN-01 a RN-08).
+    O serviço gera o próprio documento a partir do código (`/docs` e `/docs/openapi.json`), e um
+    teste de integração confere que o documento gerado contém todas as operações deste arquivo,
+    com os mesmos códigos de resposta e a mesma exigência de credencial (RNF-10).
+
+    Convenções:
+    - Datas e horas: ISO 8601 com fuso obrigatório na entrada (`Z` ou `±hh:mm`); devolvidas
+      sempre em UTC com `Z` (FR-025).
+    - Identificadores: UUID. Um identificador que não é UUID responde 404, como um inexistente.
+    - Toda resposta traz `X-Correlation-Id`. Se a requisição enviar um UUID nesse header, ele é
+      reaproveitado; senão o serviço gera um (RNF-06).
+    - Rotas `/organizer/**` exigem `X-API-Key`. Sem credencial válida a resposta é 401, antes de
+      qualquer consulta: o 401 nunca revela se o recurso existe (RNF-11, FR-023).
+    - Erros: corpo `Error`. O catálogo de `code` por regra está em `contracts/README.md`.
+servers:
+  - url: http://localhost:3000
+tags:
+  - name: public
+    description: Visão pública, sem credencial (RF-07, RF-08).
+  - name: organizer
+    description: Operações do organizador, com API key (RF-01 a RF-06, RF-09).
+  - name: health
+    description: Verificações de vida e prontidão (RNF-08).
+
+paths:
+  /events:
+    get:
+      tags: [public]
+      operationId: listPublicEvents
+      summary: Lista eventos publicados (RF-07)
+      description: Só eventos `PUBLISHED`, ordenados por `startsAt` crescente, com desempate por `id`.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Página de eventos publicados. Página além da última vem com `items` vazio.
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/XCorrelationId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicEventPage' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+
+  /events/{eventId}:
+    get:
+      tags: [public]
+      operationId: getPublicEvent
+      summary: Consulta um evento publicado com seus lotes (RF-08)
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      responses:
+        '200':
+          description: Evento publicado. Reservado, vendido, total e janela não são expostos.
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/XCorrelationId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicEvent' }
+        '404':
+          description: |
+            `EVENT_NOT_FOUND` para evento `DRAFT`, `CLOSED` ou inexistente, sem distinção (FR-020).
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/XCorrelationId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /organizer/events:
+    post:
+      tags: [organizer]
+      operationId: createEvent
+      summary: Cria evento em DRAFT (RF-01, RN-01)
+      security: [{ OrganizerApiKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateEventRequest' }
+      responses:
+        '201':
+          description: Evento criado em `DRAFT`, sem lotes.
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/XCorrelationId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrganizerEvent' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+    get:
+      tags: [organizer]
+      operationId: listOrganizerEvents
+      summary: Lista eventos em qualquer status, com filtro opcional (RF-06)
+      security: [{ OrganizerApiKey: [] }]
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/EventStatus' }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Página de eventos, ordenados por `startsAt` crescente e `id`.
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/XCorrelationId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrganizerEventPage' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  /organizer/events/{eventId}:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [organizer]
+      operationId: getOrganizerEvent
+      summary: Consulta evento em qualquer status com o estoque de cada lote (RF-09)
+      security: [{ OrganizerApiKey: [] }]
+      responses:
+        '200':
+          description: Evento com lotes e total, reservado, vendido, disponível e à venda.
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/XCorrelationId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrganizerEvent' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [organizer]
+      operationId: updateEvent
+      summary: Altera dados do evento (RF-02, RN-03, RN-05)
+      description: |
+        Campo ausente não muda. Em `PUBLISHED` ou `CLOSED`, a presença de qualquer campo além de
+        `description` recusa a operação inteira com `EVENT_FIELD_NOT_EDITABLE`.
+      security: [{ OrganizerApiKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateEventRequest' }
+      responses:
+        '200':
+          description: Evento alterado.
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/XCorrelationId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrganizerEvent' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+    delete:
+      tags: [organizer]
+      operationId: deleteEvent
+      summary: Exclui evento em DRAFT e seus lotes (RF-02, RN-03)
+      security: [{ OrganizerApiKey: [] }]
+      responses:
+        '204':
+          description: Evento e lotes excluídos definitivamente.
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/XCorrelationId' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+
+  /organizer/events/{eventId}/publish:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    post:
+      tags: [organizer]
+      operationId: publishEvent
+      summary: Publica evento em DRAFT (RF-04, RN-01, RN-02)
+      security: [{ OrganizerApiKey: [] }]
+      responses:
+        '200':
+          description: Evento em `PUBLISHED`.
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/XCorrelationId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrganizerEvent' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+
+  /organizer/events/{eventId}/close:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    post:
+      tags: [organizer]
+      operationId: closeEvent
+      summary: Encerra as vendas de evento PUBLISHED (RF-05, RN-01)
+      description: Sem condição além do status. Não altera reservado nem vendido (FR-004).
+      security: [{ OrganizerApiKey: [] }]
+      responses:
+        '200':
+          description: Evento em `CLOSED`.
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/XCorrelationId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrganizerEvent' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+
+  /organizer/events/{eventId}/lots:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    post:
+      tags: [organizer]
+      operationId: createLot
+      summary: Cria lote em evento DRAFT ou PUBLISHED (RF-03, RN-04 a RN-06)
+      security: [{ OrganizerApiKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateLotRequest' }
+      responses:
+        '201':
+          description: Lote criado com `reserved` 0, `sold` 0 e `available` igual ao total.
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/XCorrelationId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrganizerLot' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+
+  /organizer/events/{eventId}/lots/{lotId}:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+      - $ref: '#/components/parameters/LotId'
+    patch:
+      tags: [organizer]
+      operationId: updateLot
+      summary: Altera lote de evento DRAFT ou PUBLISHED (RF-03, RN-04 a RN-06)
+      security: [{ OrganizerApiKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateLotRequest' }
+      responses:
+        '200':
+          description: Lote alterado; `available` recalculado.
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/XCorrelationId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrganizerLot' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+    delete:
+      tags: [organizer]
+      operationId: removeLot
+      summary: Remove lote sem reserva nem venda (RF-03, RN-06)
+      security: [{ OrganizerApiKey: [] }]
+      responses:
+        '204':
+          description: Lote removido.
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/XCorrelationId' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+
+  /health/live:
+    get:
+      tags: [health]
+      operationId: liveness
+      summary: Verificação de vida (RNF-08)
+      description: Responde 200 enquanto o processo atende HTTP; não consulta dependências.
+      responses:
+        '200':
+          description: Processo vivo.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HealthStatus' }
+
+  /health/ready:
+    get:
+      tags: [health]
+      operationId: readiness
+      summary: Verificação de prontidão (RNF-08, FR-029)
+      description: Confere o banco do `catalog` (`SELECT 1` com timeout) e a conexão com o broker.
+      responses:
+        '200':
+          description: Banco e broker acessíveis.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HealthStatus' }
+        '503':
+          description: Banco ou broker inacessível; `details` indica qual.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HealthStatus' }
+
+components:
+  securitySchemes:
+    OrganizerApiKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: Credencial do organizador, configurada em `ORGANIZER_API_KEY`. Nunca registrada em log.
+
+  headers:
+    XCorrelationId:
+      description: Identificador de correlação da requisição (UUID).
+      schema: { type: string, format: uuid }
+
+  parameters:
+    EventId:
+      name: eventId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    LotId:
+      name: lotId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Page:
+      name: page
+      in: query
+      required: false
+      description: Página, a partir de 1. Fora do intervalo → 400.
+      schema: { type: integer, minimum: 1, default: 1 }
+    PageSize:
+      name: pageSize
+      in: query
+      required: false
+      description: Itens por página. Fora do intervalo → 400.
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+
+  responses:
+    ValidationError:
+      description: '`VALIDATION_ERROR`: entrada com forma inválida (FR-024). `details` lista campo e motivo.'
+      headers:
+        X-Correlation-Id: { $ref: '#/components/headers/XCorrelationId' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthenticated:
+      description: '`UNAUTHENTICATED`: sem `X-API-Key` ou com valor inválido (RNF-11).'
+      headers:
+        X-Correlation-Id: { $ref: '#/components/headers/XCorrelationId' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: '`EVENT_NOT_FOUND` ou `LOT_NOT_FOUND` (lote inexistente ou de outro evento).'
+      headers:
+        X-Correlation-Id: { $ref: '#/components/headers/XCorrelationId' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    BusinessRuleViolation:
+      description: Violação de regra de negócio; `code` identifica a regra (ver `contracts/README.md`).
+      headers:
+        X-Correlation-Id: { $ref: '#/components/headers/XCorrelationId' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    EventStatus:
+      type: string
+      enum: [DRAFT, PUBLISHED, CLOSED]
+      description: RASCUNHO = DRAFT, PUBLICADO = PUBLISHED, ENCERRADO = CLOSED.
+
+    OutOfStock:
+      type: [string, 'null']
+      enum: [SOLD_OUT, TEMPORARILY_UNAVAILABLE, null]
+      description: |
+        `null` quando `available > 0`. Com `available = 0`: `SOLD_OUT` ("esgotado") se tudo foi
+        vendido; `TEMPORARILY_UNAVAILABLE` ("indisponível no momento") se há reserva (FR-019).
+
+    DateTimeWithOffset:
+      type: string
+      format: date-time
+      description: ISO 8601 com fuso obrigatório (`Z` ou `±hh:mm`). Sem fuso → 400.
+      examples: ['2027-03-20T21:00:00-03:00']
+
+    CreateEventRequest:
+      type: object
+      additionalProperties: false
+      required: [name, venue, startsAt]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200, description: Aparado; não pode ficar vazio. }
+        description: { type: [string, 'null'], maxLength: 5000 }
+        venue: { type: string, minLength: 1, maxLength: 200, description: Aparado; não pode ficar vazio. }
+        startsAt: { $ref: '#/components/schemas/DateTimeWithOffset' }
+
+    UpdateEventRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: [string, 'null'], maxLength: 5000, description: '`null` limpa a descrição.' }
+        venue: { type: string, minLength: 1, maxLength: 200 }
+        startsAt: { $ref: '#/components/schemas/DateTimeWithOffset' }
+
+    CreateLotRequest:
+      type: object
+      additionalProperties: false
+      required: [name, priceCents, totalQuantity, salesStartsAt, salesEndsAt]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        priceCents:
+          type: number
+          description: Centavos. Precisa ser inteiro > 0; caso contrário → 422 `INVALID_LOT_PRICE` (RN-04).
+          examples: [15000]
+        totalQuantity:
+          type: number
+          description: Inteiro > 0; caso contrário → 422 `INVALID_LOT_QUANTITY` (RN-06).
+          examples: [100]
+        salesStartsAt: { $ref: '#/components/schemas/DateTimeWithOffset' }
+        salesEndsAt: { $ref: '#/components/schemas/DateTimeWithOffset' }
+
+    UpdateLotRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        priceCents: { type: number }
+        totalQuantity:
+          type: number
+          description: Inteiro > 0 e ≥ reservado + vendido; caso contrário → 422 `INVALID_LOT_QUANTITY`.
+        salesStartsAt: { $ref: '#/components/schemas/DateTimeWithOffset' }
+        salesEndsAt: { $ref: '#/components/schemas/DateTimeWithOffset' }
+
+    PublicEventSummary:
+      type: object
+      required: [id, name, venue, startsAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        venue: { type: string }
+        startsAt: { type: string, format: date-time }
+
+    PublicLot:
+      type: object
+      required: [id, name, priceCents, onSale, available, outOfStock]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        priceCents: { type: integer }
+        onSale: { type: boolean, description: Regra RN-08 (FR-017). }
+        available: { type: integer, minimum: 0, description: Quantos ingressos restam (RN-07). }
+        outOfStock: { $ref: '#/components/schemas/OutOfStock' }
+
+    PublicEvent:
+      type: object
+      required: [id, name, description, venue, startsAt, lots]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: [string, 'null'] }
+        venue: { type: string }
+        startsAt: { type: string, format: date-time }
+        lots:
+          type: array
+          items: { $ref: '#/components/schemas/PublicLot' }
+
+    PublicEventPage:
+      type: object
+      required: [items, page, pageSize, hasNext]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/PublicEventSummary' }
+        page: { type: integer }
+        pageSize: { type: integer }
+        hasNext: { type: boolean }
+
+    OrganizerLot:
+      type: object
+      required: [id, name, priceCents, totalQuantity, reserved, sold, available, salesStartsAt, salesEndsAt, onSale]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        priceCents: { type: integer }
+        totalQuantity: { type: integer }
+        reserved: { type: integer, minimum: 0 }
+        sold: { type: integer, minimum: 0 }
+        available: { type: integer, minimum: 0 }
+        salesStartsAt: { type: string, format: date-time }
+        salesEndsAt: { type: string, format: date-time }
+        onSale: { type: boolean }
+
+    OrganizerEventSummary:
+      type: object
+      required: [id, name, venue, startsAt, status]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        venue: { type: string }
+        startsAt: { type: string, format: date-time }
+        status: { $ref: '#/components/schemas/EventStatus' }
+
+    OrganizerEvent:
+      type: object
+      required: [id, name, description, venue, startsAt, status, lots]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: [string, 'null'] }
+        venue: { type: string }
+        startsAt: { type: string, format: date-time }
+        status: { $ref: '#/components/schemas/EventStatus' }
+        lots:
+          type: array
+          items: { $ref: '#/components/schemas/OrganizerLot' }
+
+    OrganizerEventPage:
+      type: object
+      required: [items, page, pageSize, hasNext]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/OrganizerEventSummary' }
+        page: { type: integer }
+        pageSize: { type: integer }
+        hasNext: { type: boolean }
+
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum:
+            - VALIDATION_ERROR
+            - UNAUTHENTICATED
+            - EVENT_NOT_FOUND
+            - LOT_NOT_FOUND
+            - INVALID_STATUS_TRANSITION
+            - EVENT_NOT_PUBLISHABLE
+            - EVENT_FIELD_NOT_EDITABLE
+            - EVENT_START_CONFLICTS_WITH_LOTS
+            - EVENT_NOT_DELETABLE
+            - LOTS_FROZEN
+            - INVALID_LOT_PRICE
+            - INVALID_SALES_WINDOW
+            - INVALID_LOT_QUANTITY
+            - LOT_NOT_REMOVABLE
+            - INTERNAL_ERROR
+        message: { type: string, description: Texto para humanos, em inglês; não é contrato. }
+        details:
+          type: array
+          items: { $ref: '#/components/schemas/ErrorDetail' }
+
+    ErrorDetail:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, description: Motivo legível por máquina (ver `contracts/README.md`). }
+        field: { type: string, description: Campo de entrada envolvido, quando houver. }
+        currentStatus: { $ref: '#/components/schemas/EventStatus' }
+        lotIds:
+          type: array
+          items: { type: string, format: uuid }
+        committed: { type: integer, description: reservado + vendido, em `BELOW_COMMITTED`. }
+
+    HealthStatus:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [ok, error] }
+        details:
+          type: object
+          description: Estado de cada dependência na prontidão (`database`, `broker`).
+          additionalProperties:
+            type: object
+            properties:
+              status: { type: string, enum: [up, down] }
