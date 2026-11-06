@@ -20,6 +20,10 @@ export BASE=http://localhost:3000
 export API_KEY=local-dev-organizer-key-not-a-secret
 ```
 
+Para usar outra chave sem editar arquivo versionado, exporte `ORGANIZER_API_KEY` antes de subir,
+ou ponha a variável num `.env` local, que o git ignora, e use o mesmo valor em `API_KEY`. Trocar
+a chave exige recriar o container do `catalog`.
+
 ## 1. Subir o ambiente (US6-1, SC-006, RNF-13)
 
 ```bash
@@ -59,7 +63,7 @@ curl -i $BASE/health/ready
 curl -i $BASE/health/live
 curl -i $BASE/events
 docker compose start rabbitmq
-# aguarde alguns segundos pela reconexão
+# repita até responder 200: a reconexão é automática e não tem prazo definido (Assumptions do spec)
 curl -i $BASE/health/ready
 ```
 
@@ -201,10 +205,11 @@ docker compose logs catalog | grep -c "$API_KEY"
 **Configuração inválida** (US6-3, RNF-12):
 
 ```bash
-docker compose run --rm -e ORGANIZER_API_KEY= catalog
+docker compose run --rm -e ORGANIZER_API_KEY=curta-demais catalog
 ```
 
-**Esperado**: o processo termina com erro, e a mensagem nomeia `ORGANIZER_API_KEY`.
+**Esperado**: o processo termina com erro numa linha JSON que nomeia `ORGANIZER_API_KEY` e o
+motivo, sem mostrar `curta-demais`.
 
 ## 7. Suíte de testes (SC-002, SC-003, SC-005, SC-008, RNF-14)
 

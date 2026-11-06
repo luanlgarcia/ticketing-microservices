@@ -95,6 +95,12 @@ Nenhum item do Technical Context ficou como NEEDS CLARIFICATION.
       mesma imagem do `catalog` com outro comando. O `catalog` só sobe depois que ele termina com
       sucesso (`depends_on: condition: service_completed_successfully`).
     - Nos testes, o mesmo migrator roda contra o PostgreSQL do Testcontainers.
+  - **Falha**: o migrator roda as migrations pendentes numa única transação, porque o PostgreSQL
+    tem DDL transacional. Uma falha desfaz tudo e o schema fica como estava. O `catalog-migrate`
+    termina com código diferente de zero, o `catalog` não sobe e o `docker compose up --wait`
+    falha mostrando o erro. Corrigida a causa, rodar de novo é seguro: o migrator aplica só o que
+    não está registrado na tabela de controle e usa lock contra execução simultânea.
+  - **Logs**: o `catalog-migrate` usa o mesmo logger JSON do serviço (R15).
 - **Racional**:
   - Atende RNF-13 (migrations aplicadas pelo `docker compose up`, sem passo manual).
   - Separar a migration da subida do serviço evita corrida quando houver várias instâncias (004).
@@ -157,8 +163,11 @@ Nenhum item do Technical Context ficou como NEEDS CLARIFICATION.
     - `findByIdForUpdate`: carrega o agregado `Event` com seus `Lot`, sob lock;
     - `save`: grava o evento e sincroniza os lotes (insere, atualiza e remove);
     - `delete`.
-  - **Consultas.** As consultas usam a porta `CatalogReadRepository`, sem transação explícita. Ela
-    devolve dados crus: evento, lotes e contadores.
+  - **Consultas.** As consultas usam a porta `CatalogReadRepository`. Ela devolve dados crus:
+    evento, lotes e contadores. Cada consulta lê evento e lotes de um mesmo snapshot, numa única
+    instrução SQL ou numa transação só de leitura em `REPEATABLE READ`. Assim uma escrita
+    concorrente nunca produz uma combinação que não existiu (FR-022). Os lotes vêm ordenados por
+    `sales_starts_at, id` (FR-019).
   - **Valores derivados.** Disponível, "à venda" e o rótulo de esgotamento são calculados por
     funções puras do domínio (`lot-availability.ts`), chamadas pelos casos de uso de consulta, e
     nunca em SQL. Assim RN-07 e RN-08 têm uma implementação só, usada pelas duas visões (FR-017).
@@ -220,9 +229,13 @@ Nenhum item do Technical Context ficou como NEEDS CLARIFICATION.
 - **Decisão**: usar `@nestjs/terminus`.
   - **Vida.** `GET /health/live` responde 200 sempre que o processo atende HTTP, sem consultar
     dependências.
-  - **Prontidão.** `GET /health/ready` faz `SELECT 1` no banco, com timeout, e confere a conexão
-    com o broker. Responde 200 quando as duas estão de pé e 503 com o detalhe de cada uma quando
-    não estão.
+  - **Prontidão.** `GET /health/ready` faz `SELECT 1` no banco, com timeout de 1 s, e confere a
+    conexão com o broker. Responde 200 quando as duas estão de pé e 503 com o detalhe de cada uma
+    quando não estão. O timeout é constante, não configuração, porque os requisitos não o chamam
+    de configurável (Princípio IX).
+  - **Subida.** Banco e broker acessíveis não são pré-condição de subida: o serviço sobe, a
+    prontidão responde 503 e passa a 200 quando eles ficam acessíveis. Só configuração inválida
+    impede a subida (R11).
   - **Healthcheck do compose.** O do `catalog` chama a prontidão com `fetch` do próprio Node, sem
     depender de `curl` ou `wget` na imagem.
 - **Racional**: atende FR-029, US6 cenário 2 e o Princípio IX. O compose só considera o serviço
@@ -239,7 +252,8 @@ Nenhum item do Technical Context ficou como NEEDS CLARIFICATION.
   - **Sem padrão no código.** Todas as variáveis são obrigatórias. Os valores de desenvolvimento
     ficam no `compose.yaml`.
   - **Falha legível.** Variável ausente ou inválida derruba o boot com erro que nomeia a
-    variável.
+    variável e o motivo, nunca o valor, para não expor `ORGANIZER_API_KEY` nem a senha embutida
+    em `DATABASE_URL` (Princípio V). O erro sai como linha JSON, como os demais logs (R15).
   - **Variáveis do `catalog` no 001**:
 
     | Variável | Regra |
@@ -250,7 +264,13 @@ Nenhum item do Technical Context ficou como NEEDS CLARIFICATION.
     | `ORGANIZER_API_KEY` | texto com pelo menos 32 caracteres |
     | `LOG_LEVEL` | `fatal`, `error`, `warn`, `info`, `debug` ou `trace` |
 
-  - **Script de migration.** `catalog-migrate` valida só `DATABASE_URL`.
+  - **Script de migration.** `catalog-migrate` valida `DATABASE_URL` e `LOG_LEVEL`. O nível de
+    log também vem do ambiente, porque é configurável no serviço (Princípio IX).
+  - **Segredos no compose.** A chave é declarada como
+    `ORGANIZER_API_KEY: ${ORGANIZER_API_KEY:-local-dev-organizer-key-not-a-secret}`. Quem sobe o
+    ambiente pode trocá-la por variável exportada ou por um `.env` local, que o `.gitignore` já
+    ignora, sem editar arquivo versionado. A chave é lida no boot; trocá-la exige recriar o
+    container do `catalog`.
 - **Racional**:
   - Atende FR-031, RNF-12 e o Princípio IX, que proíbe valor configurável fixo no código; por
     isso não há valor padrão no código.
@@ -259,9 +279,11 @@ Nenhum item do Technical Context ficou como NEEDS CLARIFICATION.
 - **Alternativas consideradas**:
   - Zod ou Joi: funcionariam, mas seriam uma segunda biblioteca de validação no mesmo serviço.
   - Valores padrão no código para `PORT` e `LOG_LEVEL`: violariam o Princípio IX.
-- **Fora da configuração**: limites de texto, paginação (20 por padrão, máximo 100) e o formato
-  do correlation id são regras do contrato, não configuração. Ficam como constantes documentadas
-  no OpenAPI.
+- **Fora da configuração**: limites de texto, paginação (20 por padrão, máximo 100, `page` até
+  2.147.483.647), teto dos inteiros de entrada (2.147.483.647), tamanho máximo do corpo (100 KB),
+  timeout da prontidão (1 s) e formato do correlation id são regras do contrato, não
+  configuração, porque os requisitos não os chamam de configuráveis (Princípio IX). Ficam como
+  constantes documentadas no OpenAPI.
 
 ## R12. Borda HTTP
 
@@ -275,10 +297,14 @@ Nenhum item do Technical Context ficou como NEEDS CLARIFICATION.
     duas chaves). O guard roda antes de qualquer consulta, então a resposta 401 nunca revela se o
     recurso existe (FR-023).
   - **Validação de entrada.** Usamos `ValidationPipe` global com `whitelist` e
-    `forbidNonWhitelisted`, e DTOs com `class-validator`. A borda valida a forma da entrada:
-    campo obrigatório, tipo JSON, texto aparado e não vazio, limite de tamanho, data com fuso e
-    paginação. As regras RN-04 a RN-06 (inteiro positivo, ordem da janela, quantidade) são
-    validadas no domínio.
+    `forbidNonWhitelisted`, e DTOs com `class-validator`, no corpo e na query. A borda valida a
+    forma da entrada: corpo JSON válido com `Content-Type: application/json`, corpo até 100 KB
+    (o limite padrão do parser JSON do Express, mantido como constante), campo obrigatório, campo
+    ou parâmetro desconhecido, tipo JSON, texto aparado e não vazio, limite de tamanho, inteiros
+    até 2.147.483.647, data com fuso e paginação. Toda falha de forma responde 400
+    `VALIDATION_ERROR`, inclusive o corpo acima do limite, que o Express trataria como 413. As
+    regras RN-04 a RN-06 (inteiro positivo, ordem da janela, quantidade) são validadas no
+    domínio.
   - **Erros.** O corpo de erro é `{ code, message, details? }`, com `code` estável em inglês.
     O mapeamento de status é:
     - 400 `VALIDATION_ERROR`;
@@ -286,7 +312,9 @@ Nenhum item do Technical Context ficou como NEEDS CLARIFICATION.
     - 404 `EVENT_NOT_FOUND` ou `LOT_NOT_FOUND`;
     - 422 para cada violação de regra de negócio, com código próprio (catálogo completo em
       [contracts/README.md](contracts/README.md));
-    - 500 `INTERNAL_ERROR`, sem detalhe interno.
+    - 500 `INTERNAL_ERROR`, sem detalhe interno, para qualquer falha inesperada: banco
+      indisponível no meio da operação, `CHECK` violado (defeito do domínio) ou exceção não
+      tratada. O 503 existe só na prontidão.
 
     Um filtro de exceção na infraestrutura traduz os erros de domínio para HTTP.
 - **Racional**:
@@ -305,7 +333,8 @@ Nenhum item do Technical Context ficou como NEEDS CLARIFICATION.
   - Validar RN-04 a RN-06 também nos DTOs: duplicaria a regra em dois lugares.
 - **Semântica de PATCH**:
   - Campo ausente fica como está.
-  - `description: null` limpa a descrição. Os demais campos não aceitam `null`.
+  - `description: null` limpa a descrição, e texto vazio ou só com espaços também. Os demais
+    campos não aceitam `null`.
   - Em evento `PUBLISHED` ou `CLOSED`, a presença de qualquer campo além de `description` recusa
     a operação inteira com `EVENT_FIELD_NOT_EDITABLE`, mesmo que o valor seja igual ao atual.
     A regra fica simples de testar e de explicar (RN-03).
@@ -313,8 +342,11 @@ Nenhum item do Technical Context ficou como NEEDS CLARIFICATION.
 ## R13. Datas e horas
 
 - **Decisão**:
-  - **Entrada.** Exige ISO 8601 com fuso explícito (`Z` ou `±hh:mm`). Sem fuso, a borda recusa
-    com `VALIDATION_ERROR`.
+  - **Entrada.** Exige ISO 8601 com fuso explícito (`Z` ou `±hh:mm`) e ano com quatro dígitos.
+    Sem fuso ou fora do formato, a borda recusa com `VALIDATION_ERROR`. O ano de quatro dígitos
+    mantém toda data aceita dentro da faixa do `Date` e do `timestamptz`.
+  - **Precisão.** Milissegundo, a do `Date` e do `Clock`. Frações menores na entrada são
+    descartadas, e as fronteiras da janela comparam instantes nessa precisão.
   - **Armazenamento.** Em `timestamptz`.
   - **Saída.** Sempre em UTC, no formato ISO 8601 com `Z`.
   - **Comparação com "agora".** Usa a porta `Clock`.
@@ -326,8 +358,9 @@ Nenhum item do Technical Context ficou como NEEDS CLARIFICATION.
 ## R14. Paginação
 
 - **Decisão**:
-  - **Parâmetros.** `page`, inteiro ≥ 1 (padrão 1), e `pageSize`, inteiro de 1 a 100 (padrão
-    20).
+  - **Parâmetros.** `page`, inteiro de 1 a 2.147.483.647 (padrão 1), e `pageSize`, inteiro de 1
+    a 100 (padrão 20). O teto de `page` mantém o deslocamento dentro dos inteiros exatos do
+    JavaScript e do `bigint` do PostgreSQL.
   - **Ordenação.** `starts_at ASC, id ASC`; o `id` é o desempate estável.
   - **Próxima página.** A consulta busca `pageSize + 1` linhas para calcular `hasNext`, sem
     `COUNT`.
@@ -354,9 +387,19 @@ Nenhum item do Technical Context ficou como NEEDS CLARIFICATION.
     `AsyncLocalStorage` próprio (`CorrelationContext`) e devolvido no header da resposta, inclusive
     em respostas de erro. O `mixin` do pino lê o contexto e acrescenta `correlationId` a toda
     linha.
-  - **Credencial.** O serializer de requisição do `pino-http` registra só método, rota e status,
-    nunca headers. `redact` cobre `x-api-key` e `authorization` como segunda barreira. Um teste
-    de integração captura a saída e verifica que a chave não aparece em nenhuma linha.
+  - **Credencial e dados de entrada.** O log de acesso registra só método, caminho sem query
+    string, status, duração e `correlationId`. Nunca registra headers, corpo, query string nem
+    valores de entrada, nem mesmo nos erros de validação. `redact` cobre `x-api-key` e
+    `authorization` como segunda barreira. Um teste de integração captura a saída e verifica que
+    a chave não aparece em nenhuma linha.
+  - **Saúde.** As requisições a `/health/live` e `/health/ready` não geram linha de log de acesso
+    (opção `autoLogging` do `pino-http`). A falha de uma dependência continua registrada pela
+    própria verificação de prontidão.
+  - **Erro 500.** É registrado em nível `error`, com `correlationId`, `code` e stack. O corpo da
+    resposta não traz nada disso.
+  - **Fora de requisição.** Subida, reconexão ao broker e `catalog-migrate` usam o mesmo formato
+    e os mesmos campos, sem `correlationId`. A falha de configuração acontece antes de o logger do
+    Nest existir e também sai como uma linha JSON.
 - **Racional**:
   - Atende FR-027, FR-028, SC-007 e o Princípio V.
   - O contexto em `AsyncLocalStorage` não depende de HTTP: no 002, o consumidor de mensagens põe
@@ -412,6 +455,22 @@ Nenhum item do Technical Context ficou como NEEDS CLARIFICATION.
     - reduções simultâneas do total de um lote com reservado + vendido = 30;
     - encerrar durante a criação de lote;
     - mudar a data de início durante a alteração da janela de um lote.
+
+    Resultados aceitos em cada teste, um por execução em série possível (FR-022):
+
+    | Cenário | Ordem em série | Respostas | Estado final |
+    |---|---|---|---|
+    | Publicar e excluir um rascunho com lote e início no futuro | publicar → excluir | 200 e 422 `EVENT_NOT_DELETABLE` | `PUBLISHED`, com o lote |
+    | | excluir → publicar | 204 e 404 `EVENT_NOT_FOUND` | evento e lotes inexistentes |
+    | N publicações do mesmo rascunho | qualquer | uma 200 e N−1 422 `INVALID_STATUS_TRANSITION` (`currentStatus: PUBLISHED`) | `PUBLISHED` |
+    | Reduções simultâneas do total de um lote com reservado + vendido = 30, para valores ≥ 30 e para 29 | qualquer | 200 para cada valor ≥ 30; 422 `INVALID_LOT_QUANTITY` com `BELOW_COMMITTED` para 29 | total igual a um dos valores ≥ 30; `reserved + sold ≤ total_quantity` |
+    | Encerrar um evento `PUBLISHED` durante a criação de um lote | criar → encerrar | 201 e 200 | `CLOSED`, com o lote novo |
+    | | encerrar → criar | 200 e 422 `LOTS_FROZEN` | `CLOSED`, sem o lote novo |
+    | Rascunho com início às 21h e lote com fim às 20h: mudar o início para 19h e o fim para 18h ao mesmo tempo | início → janela | 422 `EVENT_START_CONFLICTS_WITH_LOTS` e 200 | início 21h, fim 18h |
+    | | janela → início | 200 e 200 | início 19h, fim 18h |
+
+    Em nenhum caso o estado final tem evento excluído publicado, transição aplicada duas vezes,
+    fim de janela depois do início do evento ou disponível negativo.
   - O Testcontainers torna `npm run test:integration` autossuficiente, local e no CI. Ele é
     ferramenta de teste: não é componente de infraestrutura do sistema nem define a forma do
     código, então não entra no Complexity Tracking.

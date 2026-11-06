@@ -12,71 +12,109 @@ operação e observabilidade.
 
 ## Requirement Completeness
 
-- [ ] CHK001 - O spec ou o contrato definem a ordem dos lotes dentro de um evento, nas visões pública e do organizador? [Gap, Spec §FR-019, §FR-021, Contract §PublicEvent]
-- [ ] CHK002 - Há valor máximo especificado para `priceCents` e `totalQuantity`? O data-model grava os dois em `integer` de 32 bits, e o contrato não declara `maximum`. [Gap, Data-model §Tabela lots, Contract §CreateLotRequest]
-- [ ] CHK003 - Está especificado se mudar o preço ou a janela de um lote com reservas em aberto afeta essas reservas, ou que essa decisão fica para o 002? [Gap, Spec §FR-010, §FR-015]
-- [ ] CHK004 - Está definido o tratamento da descrição vazia ou só com espaços: gravar texto vazio, converter em `null` ou recusar? [Gap, Spec §Edge Cases "Textos vazios", Data-model §Event, Contract §CreateEventRequest]
-- [ ] CHK005 - O contrato diz quais códigos 422 cada operação pode devolver, além do catálogo organizado por regra? [Completeness, Contract §BusinessRuleViolation, Errors §Catálogo de erros]
-- [ ] CHK006 - Estão definidos o código e o corpo de erro para JSON malformado, `Content-Type` não suportado e parâmetro de query desconhecido? [Gap, Spec §FR-024, Errors §VALIDATION_ERROR]
+- [x] CHK001 - O spec ou o contrato definem a ordem dos lotes dentro de um evento, nas visões pública e do organizador? [Gap, Spec §FR-019, §FR-021, Contract §PublicEvent]
+  - Resolução: lotes em ordem crescente de início da janela, com desempate por id (FR-019, FR-021, data-model, contrato, R7).
+- [x] CHK002 - Há valor máximo especificado para `priceCents` e `totalQuantity`? O data-model grava os dois em `integer` de 32 bits, e o contrato não declara `maximum`. [Gap, Data-model §Tabela lots, Contract §CreateLotRequest]
+  - Resolução: preço e quantidade até 2.147.483.647; acima disso, 400 VALIDATION_ERROR (Assumptions, FR-024, data-model, contrato, R12).
+- [x] CHK003 - Está especificado se mudar o preço ou a janela de um lote com reservas em aberto afeta essas reservas, ou que essa decisão fica para o 002? [Gap, Spec §FR-010, §FR-015]
+  - Resolução: FR-010 cita RN-12 (preço congelado no pedido) e RN-11 ("à venda"
+- [x] CHK004 - Está definido o tratamento da descrição vazia ou só com espaços: gravar texto vazio, converter em `null` ou recusar? [Gap, Spec §Edge Cases "Textos vazios", Data-model §Event, Contract §CreateEventRequest]
+  - Resolução: descrição vazia ou só com espaços vira null (Edge Cases,
+- [x] CHK005 - O contrato diz quais códigos 422 cada operação pode devolver, além do catálogo organizado por regra? [Completeness, Contract §BusinessRuleViolation, Errors §Catálogo de erros]
+  - Resolução: o contrato e a tabela de operações listam os 422 de cada operação,
+- [x] CHK006 - Estão definidos o código e o corpo de erro para JSON malformado, `Content-Type` não suportado e parâmetro de query desconhecido? [Gap, Spec §FR-024, Errors §VALIDATION_ERROR]
+  - Resolução: JSON malformado, Content-Type errado, campo ou query desconhecidos e corpo acima de 100 KB dão 400 VALIDATION_ERROR (FR-024, catálogo de erros, R12).
 
 ## Requirement Clarity
 
-- [ ] CHK007 - Para cada cenário concorrente de FR-022, estão especificados o estado final esperado e a resposta da operação que perde? Por exemplo: excluir depois de publicar recebe `EVENT_NOT_DELETABLE`, e publicar depois de excluir recebe `EVENT_NOT_FOUND`. [Clarity, Measurability, Spec §FR-022, §Edge Cases, ADR-0003]
-- [ ] CHK008 - Está definido se uma requisição que viola várias regras de negócio recebe todas as violações ou só uma, e com que precedência? Exemplos: `LOTS_FROZEN` contra `INVALID_LOT_PRICE`, e `INVALID_STATUS_TRANSITION` contra `EVENT_NOT_PUBLISHABLE`. Só a publicação (FR-003) diz que lista todas. [Clarity, Spec §FR-003, Errors §Ordem de avaliação]
-- [ ] CHK009 - Os limites de texto (200, 5.000 e 100) definem a unidade de contagem (caracteres Unicode, unidades UTF-16 ou bytes) e se valem antes ou depois de aparar os espaços? [Clarity, Spec §Assumptions "Campos e limites", Data-model §Event]
-- [ ] CHK010 - O spec define o que é o "identificador válido" de correlação a ser reaproveitado, ou essa definição (UUID) existe só no plan? [Clarity, Spec §Assumptions "Identificador de correlação", Research R15]
-- [ ] CHK011 - Está especificada a precisão de tempo nas fronteiras da janela (início ≤ agora < fim) e na regra de início no futuro (RN-02), já que a entrada pode trazer frações de segundo? [Clarity, Spec §FR-017, §FR-025, §Edge Cases "Fronteiras da janela"]
-- [ ] CHK012 - Está decidido se devolver todas as datas em UTC basta, ou se o fuso informado pelo organizador precisa ser preservado para mostrar a hora local do evento? [Clarity, Spec §FR-025, Research R13]
-- [ ] CHK013 - O timeout da verificação de prontidão está quantificado, e está decidido se ele é constante ou configuração (Princípio IX)? [Clarity, Research R10, Contract §readiness]
+- [x] CHK007 - Para cada cenário concorrente de FR-022, estão especificados o estado final esperado e a resposta da operação que perde? Por exemplo: excluir depois de publicar recebe `EVENT_NOT_DELETABLE`, e publicar depois de excluir recebe `EVENT_NOT_FOUND`. [Clarity, Measurability, Spec §FR-022, §Edge Cases, ADR-0003]
+  - Resolução: a R17 tabela os resultados aceitos de cada cenário concorrente, e o ADR-0003 aponta para ela.
+- [x] CHK008 - Está definido se uma requisição que viola várias regras de negócio recebe todas as violações ou só uma, e com que precedência? Exemplos: `LOTS_FROZEN` contra `INVALID_LOT_PRICE`, e `INVALID_STATUS_TRANSITION` contra `EVENT_NOT_PUBLISHABLE`. Só a publicação (FR-003) diz que lista todas. [Clarity, Spec §FR-003, Errors §Ordem de avaliação]
+  - Resolução: uma violação por resposta, status antes de RN-02, RN-04, RN-05 e
+- [x] CHK009 - Os limites de texto (200, 5.000 e 100) definem a unidade de contagem (caracteres Unicode, unidades UTF-16 ou bytes) e se valem antes ou depois de aparar os espaços? [Clarity, Spec §Assumptions "Campos e limites", Data-model §Event]
+  - Resolução: limites em caracteres Unicode, contados depois de aparar, e texto
+- [x] CHK010 - O spec define o que é o "identificador válido" de correlação a ser reaproveitado, ou essa definição (UUID) existe só no plan? [Clarity, Spec §Assumptions "Identificador de correlação", Research R15]
+  - Resolução: Assumption define válido como UUID; outro valor é descartado.
+- [x] CHK011 - Está especificada a precisão de tempo nas fronteiras da janela (início ≤ agora < fim) e na regra de início no futuro (RN-02), já que a entrada pode trazer frações de segundo? [Clarity, Spec §FR-017, §FR-025, §Edge Cases "Fronteiras da janela"]
+  - Resolução: precisão de milissegundo, frações menores descartadas (FR-025,
+- [x] CHK012 - Está decidido se devolver todas as datas em UTC basta, ou se o fuso informado pelo organizador precisa ser preservado para mostrar a hora local do evento? [Clarity, Spec §FR-025, Research R13]
+  - Resolução: já coberto. Research R13 decide a saída sempre em UTC, e FR-025 só exige fuso explícito. Preservar o fuso de origem seria requisito novo, fora do escopo (Princípio VIII).
+- [x] CHK013 - O timeout da verificação de prontidão está quantificado, e está decidido se ele é constante ou configuração (Princípio IX)? [Clarity, Research R10, Contract §readiness]
+  - Resolução: timeout de 1 s, constante porque os requisitos não o chamam de configurável (R10, contrato).
 
 ## Requirement Consistency
 
-- [ ] CHK014 - O contrato diz que "toda resposta traz `X-Correlation-Id`", mas as operações de saúde não declaram o header e a documentação (`/docs`) não está no contrato. As duas coisas são consistentes? [Consistency, Spec §FR-027, Contract §info, §/health/live, §/health/ready]
-- [ ] CHK015 - FR-017 aplica a regra de "à venda" a todas as visões, mas FR-021 e o schema `OrganizerLot` não incluem o rótulo `outOfStock`. Está claro se o organizador também deve ver o rótulo? [Consistency, Spec §FR-017, §FR-019, §FR-021, Contract §OrganizerLot]
-- [ ] CHK016 - A volta automática da prontidão a OK quando o banco ou o broker voltam está escrita no spec? ADR-0002 e R9 atribuem esse requisito à US6, mas US6-2 só descreve a falha. [Gap, Traceability, Spec §US6-2, §FR-029, ADR-0002, Research R9]
+- [x] CHK014 - O contrato diz que "toda resposta traz `X-Correlation-Id`", mas as operações de saúde não declaram o header e a documentação (`/docs`) não está no contrato. As duas coisas são consistentes? [Consistency, Spec §FR-027, Contract §info, §/health/live, §/health/ready]
+  - Resolução: o contrato declara `X-Correlation-Id` nas respostas de saúde e
+- [x] CHK015 - FR-017 aplica a regra de "à venda" a todas as visões, mas FR-021 e o schema `OrganizerLot` não incluem o rótulo `outOfStock`. Está claro se o organizador também deve ver o rótulo? [Consistency, Spec §FR-017, §FR-019, §FR-021, Contract §OrganizerLot]
+  - Resolução: já coberto. FR-017 trata de "à venda", presente nas duas visões; o rótulo de esgotamento é da visão pública (FR-019). FR-021 e RF-09 listam os campos do organizador, que já vê reservado e vendido.
+- [x] CHK016 - A volta automática da prontidão a OK quando o banco ou o broker voltam está escrita no spec? ADR-0002 e R9 atribuem esse requisito à US6, mas US6-2 só descreve a falha. [Gap, Traceability, Spec §US6-2, §FR-029, ADR-0002, Research R9]
+  - Resolução: US6-2 e FR-029 exigem a volta a OK sem reiniciar; contrato e quickstart §2 acompanham.
 
 ## Acceptance Criteria Quality
 
-- [ ] CHK017 - SC-005 deixa explícito que "cada evento exatamente uma vez" vale com os dados parados durante a varredura, como R14 assume para a paginação por número de página? [Ambiguity, Spec §SC-005, Research R14]
-- [ ] CHK018 - Estão quantificados, ou declarados intencionalmente sem limite, o tempo para o ambiente ficar pronto (SC-006) e o tempo para a prontidão voltar a OK depois que a dependência volta? O quickstart diz só "aguarde alguns segundos". [Measurability, Spec §SC-006, §US6-2, Quickstart §2]
-- [ ] CHK019 - "Uma falha bloqueia a integração" (US6-7, FR-034) pode ser verificado a partir do repositório, ou depende só da proteção de branch configurada no GitHub, fora do código? [Measurability, Spec §US6-7, §FR-034, Quickstart §8]
+- [x] CHK017 - SC-005 deixa explícito que "cada evento exatamente uma vez" vale com os dados parados durante a varredura, como R14 assume para a paginação por número de página? [Ambiguity, Spec §SC-005, Research R14]
+  - Resolução: SC-005 vale sem alterações durante a varredura, como a R14
+- [x] CHK018 - Estão quantificados, ou declarados intencionalmente sem limite, o tempo para o ambiente ficar pronto (SC-006) e o tempo para a prontidão voltar a OK depois que a dependência volta? O quickstart diz só "aguarde alguns segundos". [Measurability, Spec §SC-006, §US6-2, Quickstart §2]
+  - Resolução: sem metas de tempo no 001, por decisão de escopo (Assumptions); o quickstart §2 não cita prazo.
+- [x] CHK019 - "Uma falha bloqueia a integração" (US6-7, FR-034) pode ser verificado a partir do repositório, ou depende só da proteção de branch configurada no GitHub, fora do código? [Measurability, Spec §US6-7, §FR-034, Quickstart §8]
+  - Resolução: US6-7 separa o que o CI prova (verificação reprovada) do bloqueio,
 
 ## Scenario Coverage
 
-- [ ] CHK020 - Estão especificadas as leituras, públicas e do organizador, que rodam em paralelo a uma escrita do organizador? Evento e lotes precisam vir do mesmo instante, sem misturar evento antigo com lotes novos? [Gap, Spec §FR-019, §FR-021, §FR-022, Research R7]
-- [ ] CHK021 - Está especificada a resposta HTTP para falha de infraestrutura no meio de uma operação (banco indisponível, ou constraint `CHECK` recusando uma escrita que o domínio aceitou): 500 `INTERNAL_ERROR`, 503 ou outra? [Gap, Exception Flow, Spec §FR-029, ADR-0003, Errors §INTERNAL_ERROR]
-- [ ] CHK022 - Estão definidos requisitos para o ciclo de vida do processo: subir com banco ou broker inacessíveis (falhar ou subir "não pronto") e parar com requisições e transações em andamento? [Gap, Recovery, Spec §FR-029, §FR-031, Constituição §II]
-- [ ] CHK023 - Estão definidos requisitos para falha da migration: o efeito sobre a subida do `catalog` e se a migration pode ser reexecutada com segurança depois de uma falha parcial? [Gap, Recovery, Spec §FR-032, Research R5]
+- [x] CHK020 - Estão especificadas as leituras, públicas e do organizador, que rodam em paralelo a uma escrita do organizador? Evento e lotes precisam vir do mesmo instante, sem misturar evento antigo com lotes novos? [Gap, Spec §FR-019, §FR-021, §FR-022, Research R7]
+  - Resolução: consultas leem evento e lotes de um mesmo snapshot (FR-022, data-model, R7).
+- [x] CHK021 - Está especificada a resposta HTTP para falha de infraestrutura no meio de uma operação (banco indisponível, ou constraint `CHECK` recusando uma escrita que o domínio aceitou): 500 `INTERNAL_ERROR`, 503 ou outra? [Gap, Exception Flow, Spec §FR-029, ADR-0003, Errors §INTERNAL_ERROR]
+  - Resolução: banco indisponível e CHECK violado dão 500 INTERNAL_ERROR sem
+- [x] CHK022 - Estão definidos requisitos para o ciclo de vida do processo: subir com banco ou broker inacessíveis (falhar ou subir "não pronto") e parar com requisições e transações em andamento? [Gap, Recovery, Spec §FR-029, §FR-031, Constituição §II]
+  - Resolução: só configuração inválida impede a subida; com dependência fora o serviço sobe "não pronto"; desligamento gracioso é RNF-09, do 002 (Assumptions, R10).
+- [x] CHK023 - Estão definidos requisitos para falha da migration: o efeito sobre a subida do `catalog` e se a migration pode ser reexecutada com segurança depois de uma falha parcial? [Gap, Recovery, Spec §FR-032, Research R5]
+  - Resolução: falha de migration desfaz tudo, o catalog não sobe e repetir é
 
 ## Edge Case Coverage
 
-- [ ] CHK024 - Eventos `PUBLISHED` cujo início já passou ficam no topo da listagem pública, ordenada por início crescente, até o organizador encerrar. Esse efeito está registrado como intencional? [Edge Case, Ambiguity, Spec §Edge Cases "Evento publicado cujo início já passou", §FR-018]
-- [ ] CHK025 - Estão definidos limites para `page` muito alto, para a faixa de datas aceita em `startsAt` e na janela, e para o número de lotes por evento? Se não houver limite, isso está registrado? [Edge Case, Gap, Spec §FR-024, Contract §Page, Research R14]
+- [x] CHK024 - Eventos `PUBLISHED` cujo início já passou ficam no topo da listagem pública, ordenada por início crescente, até o organizador encerrar. Esse efeito está registrado como intencional? [Edge Case, Ambiguity, Spec §Edge Cases "Evento publicado cujo início já passou", §FR-018]
+  - Resolução: o edge case registra que esses eventos ficam no topo até o
+- [x] CHK025 - Estão definidos limites para `page` muito alto, para a faixa de datas aceita em `startsAt` e na janela, e para o número de lotes por evento? Se não houver limite, isso está registrado? [Edge Case, Gap, Spec §FR-024, Contract §Page, Research R14]
+  - Resolução: page até 2.147.483.647, ano com quatro dígitos e sem limite de
 
 ## Non-Functional Requirements: Security
 
-- [ ] CHK026 - Além de proibir a credencial, estão definidos os dados da requisição que podem ir para o log (corpo, query string, valores ecoados em mensagens de validação)? [Gap, Security, Spec §FR-028, Research R15]
-- [ ] CHK027 - Está especificado que o erro de configuração nomeia a variável sem mostrar o valor dela, para não expor `ORGANIZER_API_KEY` nem a senha embutida em `DATABASE_URL`? [Gap, Security, Spec §FR-031, Constituição §V]
-- [ ] CHK028 - Está documentado como uma instalação real fornece e troca a credencial do organizador sem versioná-la, já que a chave de desenvolvimento fica no compose e trocar a chave exige reiniciar o serviço? [Gap, Security, Spec §Assumptions "Um único papel de organizador", Research R11, Constituição §IX]
-- [ ] CHK029 - A ausência de limite de tentativas para a API key e de limite de tamanho do corpo da requisição está registrada como decisão de escopo, e não como omissão? [Gap, Security, Spec §FR-023, Constituição §VIII]
-- [ ] CHK030 - FR-020 proíbe distinguir rascunho, encerrado e inexistente na visão pública. O requisito cobre também o corpo do erro, de modo que o 404 público não traga `currentStatus` nem outro detalhe? [Clarity, Security, Spec §FR-020, Contract §getPublicEvent, Errors §EVENT_NOT_FOUND]
+- [x] CHK026 - Além de proibir a credencial, estão definidos os dados da requisição que podem ir para o log (corpo, query string, valores ecoados em mensagens de validação)? [Gap, Security, Spec §FR-028, Research R15]
+  - Resolução: o log de acesso só tem método, caminho, status, duração e correlation id (FR-028, R15).
+- [x] CHK027 - Está especificado que o erro de configuração nomeia a variável sem mostrar o valor dela, para não expor `ORGANIZER_API_KEY` nem a senha embutida em `DATABASE_URL`? [Gap, Security, Spec §FR-031, Constituição §V]
+  - Resolução: o erro de configuração nomeia a variável e o motivo, nunca o valor
+- [x] CHK028 - Está documentado como uma instalação real fornece e troca a credencial do organizador sem versioná-la, já que a chave de desenvolvimento fica no compose e trocar a chave exige reiniciar o serviço? [Gap, Security, Spec §Assumptions "Um único papel de organizador", Research R11, Constituição §IX]
+  - Resolução: a chave pode ser trocada por variável ou por `.env` local
+- [x] CHK029 - A ausência de limite de tentativas para a API key e de limite de tamanho do corpo da requisição está registrada como decisão de escopo, e não como omissão? [Gap, Security, Spec §FR-023, Constituição §VIII]
+  - Resolução: sem limite de tentativas, por escopo (Assumptions); corpo até 100 KB, e o excesso dá 400 (FR-024, R12, catálogo de erros).
+- [x] CHK030 - FR-020 proíbe distinguir rascunho, encerrado e inexistente na visão pública. O requisito cobre também o corpo do erro, de modo que o 404 público não traga `currentStatus` nem outro detalhe? [Clarity, Security, Spec §FR-020, Contract §getPublicEvent, Errors §EVENT_NOT_FOUND]
+  - Resolução: já coberto. Em `contracts/README.md`, `EVENT_NOT_FOUND` não tem `details`, e FR-020 e o 404 de `getPublicEvent` exigem resposta sem distinção, o que cobre também a mensagem.
 
 ## Non-Functional Requirements: Operation and Observability
 
-- [ ] CHK031 - Estão definidos requisitos de log para os casos fora do fluxo normal: se as chamadas periódicas às verificações de saúde geram linha, e se o erro 500 é registrado com o correlation id e o detalhe que o corpo da resposta omite? [Gap, Spec §FR-028, Research R10, Errors §INTERNAL_ERROR]
-- [ ] CHK032 - Os logs fora de requisição (boot, reconexão ao broker, execução do `catalog-migrate`) estão cobertos pelos campos mínimos de FR-028? [Completeness, Spec §FR-028, Research R5, R15]
-- [ ] CHK033 - Está definido um limite de espera pelo lock do evento, e a resposta ao organizador quando ele é atingido? [Gap, Non-Functional, Spec §FR-022, ADR-0003]
+- [x] CHK031 - Estão definidos requisitos de log para os casos fora do fluxo normal: se as chamadas periódicas às verificações de saúde geram linha, e se o erro 500 é registrado com o correlation id e o detalhe que o corpo da resposta omite? [Gap, Spec §FR-028, Research R10, Errors §INTERNAL_ERROR]
+  - Resolução: /health/* não gera log de acesso; erro 500 registrado com correlation id e stack (FR-028, contrato, R15).
+- [x] CHK032 - Os logs fora de requisição (boot, reconexão ao broker, execução do `catalog-migrate`) estão cobertos pelos campos mínimos de FR-028? [Completeness, Spec §FR-028, Research R5, R15]
+  - Resolução: todo log no mesmo formato, inclusive subida, configuração e catalog-migrate, que passa a validar LOG_LEVEL (FR-028, R5, R11, R15).
+- [x] CHK033 - Está definido um limite de espera pelo lock do evento, e a resposta ao organizador quando ele é atingido? [Gap, Non-Functional, Spec §FR-022, ADR-0003]
+  - Resolução: sem limite de espera pelo lock no 001, justificado no ADR-0003; revisto no 002.
 
 ## Dependencies & Assumptions
 
-- [ ] CHK034 - R1 adia para a tarefa do compose a escolha da tag exata das imagens (PostgreSQL 18 e RabbitMQ 4). Fixar a tag só antes da implementação atende ao Princípio IX, ou o plan precisa registrá-la? [Assumption, Research R1, R20, Constituição §IX]
-- [ ] CHK035 - O spec registra como dependência do 002 que a disputa entre encerrar vendas e reservar precisa de técnica própria, como diz o ADR-0003? [Dependency, Spec §FR-004, §Assumptions "Dependências", ADR-0003]
+- [x] CHK034 - R1 adia para a tarefa do compose a escolha da tag exata das imagens (PostgreSQL 18 e RabbitMQ 4). Fixar a tag só antes da implementação atende ao Princípio IX, ou o plan precisa registrá-la? [Assumption, Research R1, R20, Constituição §IX]
+  - Resolução: já coberto. Research R1 fixa tag completa, sem `latest` nem major flutuante. A tag exata entra no compose e no suporte do Testcontainers (R17) na tarefa que os cria.
+- [x] CHK035 - O spec registra como dependência do 002 que a disputa entre encerrar vendas e reservar precisa de técnica própria, como diz o ADR-0003? [Dependency, Spec §FR-004, §Assumptions "Dependências", ADR-0003]
+  - Resolução: a Assumption "Dependências" remete a disputa entre encerrar e
 
 ## Ambiguities & Conflicts
 
-- [ ] CHK036 - FR-024 trata "número não inteiro" como entrada inválida, mas o catálogo de erros devolve 422 para `priceCents` e `totalQuantity` não inteiros e 400 para `page` e `pageSize`. O spec deixa claro quando um número não inteiro é erro de forma (400) e quando é regra de negócio (422)? [Conflict, Spec §FR-024, §FR-012, §FR-014, Errors §Catálogo de erros]
-- [ ] CHK037 - US4-3 pede recusar "devolvê-lo a rascunho" indicando o status atual, mas o contrato não tem operação para isso. O cenário pode ser exercido como está escrito, ou precisa dizer que a operação não existe? [Conflict, Spec §US4-3, Contract]
-- [ ] CHK038 - FR-005 diz "qualquer outra alteração é recusada", e R12 recusa nome, local ou início mesmo com o valor atual. Está claro no spec se reenviar o mesmo valor conta como alteração? [Ambiguity, Spec §FR-005, Research R12, Contract §updateEvent]
+- [x] CHK036 - FR-024 trata "número não inteiro" como entrada inválida, mas o catálogo de erros devolve 422 para `priceCents` e `totalQuantity` não inteiros e 400 para `page` e `pageSize`. O spec deixa claro quando um número não inteiro é erro de forma (400) e quando é regra de negócio (422)? [Conflict, Spec §FR-024, §FR-012, §FR-014, Errors §Catálogo de erros]
+  - Resolução: FR-024 restringe "não inteiro" à paginação; preço e quantidade
+- [x] CHK037 - US4-3 pede recusar "devolvê-lo a rascunho" indicando o status atual, mas o contrato não tem operação para isso. O cenário pode ser exercido como está escrito, ou precisa dizer que a operação não existe? [Conflict, Spec §US4-3, Contract]
+  - Resolução: US4-3 e o data-model dizem que não existe operação de voltar a
+- [x] CHK038 - FR-005 diz "qualquer outra alteração é recusada", e R12 recusa nome, local ou início mesmo com o valor atual. Está claro no spec se reenviar o mesmo valor conta como alteração? [Ambiguity, Spec §FR-005, Research R12, Contract §updateEvent]
+  - Resolução: FR-005 recusa por inteiro qualquer dado além da descrição, mesmo
 
 ## Notes
 

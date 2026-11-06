@@ -64,12 +64,16 @@ Alternativas descartadas:
 - As regras que o banco não expressa como `CHECK`, por cruzarem tabelas (RN-02, RN-05,
   FR-015), ficam corretas porque são avaliadas sob o lock.
 - Cada regra de concorrência tem teste com operações paralelas de verdade contra PostgreSQL real,
-  como exige o Princípio IV:
+  como exige o Princípio IV. Os resultados aceitos em cada teste estão em
+  [research.md R17](../../specs/001-event-catalog/research.md#r17-testes):
   - publicar e excluir ao mesmo tempo;
   - publicações simultâneas;
   - reduções simultâneas do total;
   - encerrar durante a criação de lote;
   - mudar o início durante a alteração de janela.
+- Sem limite de espera pelo lock no 001. Nenhuma transação sob o lock faz chamada externa, e
+  todas duram milissegundos, então a espera fica limitada pela transação que segura o lock. O
+  ADR do 002 revê isso quando reservas disputarem a linha do lote.
 - **Para o 002.** A reserva de estoque terá técnica própria, decidida no plan do 002 e registrada
   em ADR que estende ou substitui este. A expectativa é um `UPDATE` condicional na linha do lote,
   sem travar o evento, protegido pelos mesmos `CHECK`. Essa técnica precisa tratar a disputa entre

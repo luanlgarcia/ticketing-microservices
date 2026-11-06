@@ -281,12 +281,32 @@ Reavaliação depois da Phase 1, com os artefatos gerados:
 | VIII | O contrato cobre só RF-01 a RF-09. Visão pública sem campos além de RF-08. Complexidade nova registrada abaixo, com ADR. | **PASSA com registro** |
 | IX | `catalog-migrate` + `depends_on` por health check; env obrigatório e validado (R11); tags fixas (R1); valores de dev no compose. | **PASSA** |
 | Restrições técnicas | Nomes em inglês com mapeamento acima; artefatos em pt-BR; ADRs no formato Nygard. | **PASSA** |
+| Fluxo de desenvolvimento | Branch `001-event-catalog` criada; spec, plan e ADRs commitados nela. A ressalva da avaliação inicial não vale mais. | **PASSA** |
 
 Resultado: **nenhuma violação**. O design pode seguir para `/speckit-tasks`.
 
 Os ADRs 0001 a 0003 estão com status **Proposto**. Pela constituição, a justificativa da
-complexidade nova precisa existir antes da implementação. Os ADRs passam a **Aceito** com a
-aprovação deste plan, antes da primeira tarefa de código.
+complexidade nova precisa existir antes da implementação. Os ADRs passam a **Aceito** depois que
+o `/speckit-analyze` passar sem problema CRITICAL, antes da primeira tarefa de código. Assim, uma
+correção que o analyze aponte num ADR ainda pode ser feita no próprio ADR.
+
+### Reavaliação em 2026-11-06
+
+O checklist de revisão ([checklists/review.md](checklists/review.md)) mudou spec, data-model,
+contrato, research, quickstart e ADR-0003. Depois disso, o Constitution Check foi refeito contra
+a constituição v1.0.0, e o resultado continua **nenhuma violação**. Pontos reforçados:
+
+- **II**: o serviço sobe com banco ou broker fora, com a prontidão em "não pronto" (R10).
+- **IV**: cada teste concorrente tem os resultados aceitos definidos (R17). As consultas leem
+  evento e lotes de um único snapshot (R7). A espera sem limite pelo lock está justificada no
+  ADR-0003.
+- **V**: `X-Correlation-Id` em toda resposta, inclusive saúde e `/docs`. O erro de configuração
+  não mostra o valor. Todo log sai em JSON, inclusive na subida e no `catalog-migrate` (R11,
+  R15).
+- **VIII**: nenhum requisito novo. As exclusões ficaram registradas como decisão de escopo nas
+  Assumptions do spec.
+- **IX**: o `catalog-migrate` valida `LOG_LEVEL`, e a chave real entra por variável, sem editar
+  arquivo versionado (R11).
 
 ## Complexity Tracking
 

@@ -9,11 +9,17 @@ info:
     com os mesmos códigos de resposta e a mesma exigência de credencial (RNF-10).
 
     Convenções:
-    - Datas e horas: ISO 8601 com fuso obrigatório na entrada (`Z` ou `±hh:mm`); devolvidas
-      sempre em UTC com `Z` (FR-025).
+    - Datas e horas: ISO 8601 com fuso obrigatório na entrada (`Z` ou `±hh:mm`) e ano com quatro
+      dígitos; devolvidas sempre em UTC com `Z`, com precisão de milissegundo. Frações menores na
+      entrada são descartadas (FR-025).
     - Identificadores: UUID. Um identificador que não é UUID responde 404, como um inexistente.
-    - Toda resposta traz `X-Correlation-Id`. Se a requisição enviar um UUID nesse header, ele é
-      reaproveitado; senão o serviço gera um (RNF-06).
+    - Textos: aparados nas pontas antes de validar e gravar; os limites contam caracteres
+      Unicode.
+    - Inteiros de entrada vão até 2.147.483.647; acima disso → 400.
+    - Corpo: JSON com `Content-Type: application/json`, até 100 KB; fora disso → 400.
+    - Toda resposta traz `X-Correlation-Id`, inclusive as de saúde e as de `/docs` e
+      `/docs/openapi.json`. Se a requisição enviar um UUID nesse header, ele é reaproveitado;
+      senão o serviço gera um (RNF-06).
     - Rotas `/organizer/**` exigem `X-API-Key`. Sem credencial válida a resposta é 401, antes de
       qualquer consulta: o 401 nunca revela se o recurso existe (RNF-11, FR-023).
     - Erros: corpo `Error`. O catálogo de `code` por regra está em `contracts/README.md`.
@@ -159,6 +165,9 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422':
           $ref: '#/components/responses/BusinessRuleViolation'
+          description: |
+            Violação de regra, na ordem de precedência: `EVENT_FIELD_NOT_EDITABLE`,
+            `EVENT_START_CONFLICTS_WITH_LOTS`.
     delete:
       tags: [organizer]
       operationId: deleteEvent
@@ -171,7 +180,10 @@ paths:
             X-Correlation-Id: { $ref: '#/components/headers/XCorrelationId' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+          description: |
+            Violação de regra: `EVENT_NOT_DELETABLE`.
 
   /organizer/events/{eventId}/publish:
     parameters:
@@ -191,7 +203,11 @@ paths:
               schema: { $ref: '#/components/schemas/OrganizerEvent' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+          description: |
+            Violação de regra, na ordem de precedência: `INVALID_STATUS_TRANSITION`,
+            `EVENT_NOT_PUBLISHABLE`.
 
   /organizer/events/{eventId}/close:
     parameters:
@@ -212,7 +228,10 @@ paths:
               schema: { $ref: '#/components/schemas/OrganizerEvent' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+          description: |
+            Violação de regra: `INVALID_STATUS_TRANSITION`.
 
   /organizer/events/{eventId}/lots:
     parameters:
@@ -238,7 +257,11 @@ paths:
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+          description: |
+            Violação de regra, na ordem de precedência: `LOTS_FROZEN`, `INVALID_LOT_PRICE`,
+            `INVALID_SALES_WINDOW`, `INVALID_LOT_QUANTITY`.
 
   /organizer/events/{eventId}/lots/{lotId}:
     parameters:
@@ -265,7 +288,11 @@ paths:
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+          description: |
+            Violação de regra, na ordem de precedência: `LOTS_FROZEN`, `INVALID_LOT_PRICE`,
+            `INVALID_SALES_WINDOW`, `INVALID_LOT_QUANTITY`.
     delete:
       tags: [organizer]
       operationId: removeLot
@@ -278,17 +305,24 @@ paths:
             X-Correlation-Id: { $ref: '#/components/headers/XCorrelationId' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+          description: |
+            Violação de regra, na ordem de precedência: `LOTS_FROZEN`, `LOT_NOT_REMOVABLE`.
 
   /health/live:
     get:
       tags: [health]
       operationId: liveness
       summary: Verificação de vida (RNF-08)
-      description: Responde 200 enquanto o processo atende HTTP; não consulta dependências.
+      description: |
+        Responde 200 enquanto o processo atende HTTP; não consulta dependências. Não gera linha
+        de log de acesso.
       responses:
         '200':
           description: Processo vivo.
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/XCorrelationId' }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/HealthStatus' }
@@ -298,15 +332,22 @@ paths:
       tags: [health]
       operationId: readiness
       summary: Verificação de prontidão (RNF-08, FR-029)
-      description: Confere o banco do `catalog` (`SELECT 1` com timeout) e a conexão com o broker.
+      description: |
+        Confere o banco do `catalog` (`SELECT 1` com timeout de 1 s) e a conexão com o broker.
+        Volta a 200 sozinha quando a dependência volta, sem reiniciar o serviço (FR-029). Não
+        gera linha de log de acesso.
       responses:
         '200':
           description: Banco e broker acessíveis.
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/XCorrelationId' }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/HealthStatus' }
         '503':
           description: Banco ou broker inacessível; `details` indica qual.
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/XCorrelationId' }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/HealthStatus' }
@@ -339,8 +380,8 @@ components:
       name: page
       in: query
       required: false
-      description: Página, a partir de 1. Fora do intervalo → 400.
-      schema: { type: integer, minimum: 1, default: 1 }
+      description: Página, de 1 a 2.147.483.647. Fora do intervalo → 400.
+      schema: { type: integer, minimum: 1, maximum: 2147483647, default: 1 }
     PageSize:
       name: pageSize
       in: query
@@ -394,7 +435,9 @@ components:
     DateTimeWithOffset:
       type: string
       format: date-time
-      description: ISO 8601 com fuso obrigatório (`Z` ou `±hh:mm`). Sem fuso → 400.
+      description: |
+        ISO 8601 com fuso obrigatório (`Z` ou `±hh:mm`) e ano com quatro dígitos. Sem fuso ou
+        fora do formato → 400. Precisão de milissegundo: frações menores são descartadas.
       examples: ['2027-03-20T21:00:00-03:00']
 
     CreateEventRequest:
@@ -403,7 +446,7 @@ components:
       required: [name, venue, startsAt]
       properties:
         name: { type: string, minLength: 1, maxLength: 200, description: Aparado; não pode ficar vazio. }
-        description: { type: [string, 'null'], maxLength: 5000 }
+        description: { type: [string, 'null'], maxLength: 5000, description: 'Aparada; vazia depois de aparada vira `null`.' }
         venue: { type: string, minLength: 1, maxLength: 200, description: Aparado; não pode ficar vazio. }
         startsAt: { $ref: '#/components/schemas/DateTimeWithOffset' }
 
@@ -413,7 +456,7 @@ components:
       minProperties: 1
       properties:
         name: { type: string, minLength: 1, maxLength: 200 }
-        description: { type: [string, 'null'], maxLength: 5000, description: '`null` limpa a descrição.' }
+        description: { type: [string, 'null'], maxLength: 5000, description: '`null`, texto vazio ou só com espaços limpa a descrição.' }
         venue: { type: string, minLength: 1, maxLength: 200 }
         startsAt: { $ref: '#/components/schemas/DateTimeWithOffset' }
 
@@ -425,11 +468,13 @@ components:
         name: { type: string, minLength: 1, maxLength: 100 }
         priceCents:
           type: number
-          description: Centavos. Precisa ser inteiro > 0; caso contrário → 422 `INVALID_LOT_PRICE` (RN-04).
+          maximum: 2147483647
+          description: Centavos. Precisa ser inteiro > 0; caso contrário → 422 `INVALID_LOT_PRICE` (RN-04). Acima do máximo → 400.
           examples: [15000]
         totalQuantity:
           type: number
-          description: Inteiro > 0; caso contrário → 422 `INVALID_LOT_QUANTITY` (RN-06).
+          maximum: 2147483647
+          description: Inteiro > 0; caso contrário → 422 `INVALID_LOT_QUANTITY` (RN-06). Acima do máximo → 400.
           examples: [100]
         salesStartsAt: { $ref: '#/components/schemas/DateTimeWithOffset' }
         salesEndsAt: { $ref: '#/components/schemas/DateTimeWithOffset' }
@@ -440,10 +485,14 @@ components:
       minProperties: 1
       properties:
         name: { type: string, minLength: 1, maxLength: 100 }
-        priceCents: { type: number }
+        priceCents:
+          type: number
+          maximum: 2147483647
+          description: Mesma regra da criação (RN-04). Acima do máximo → 400.
         totalQuantity:
           type: number
-          description: Inteiro > 0 e ≥ reservado + vendido; caso contrário → 422 `INVALID_LOT_QUANTITY`.
+          maximum: 2147483647
+          description: Inteiro > 0 e ≥ reservado + vendido; caso contrário → 422 `INVALID_LOT_QUANTITY`. Acima do máximo → 400.
         salesStartsAt: { $ref: '#/components/schemas/DateTimeWithOffset' }
         salesEndsAt: { $ref: '#/components/schemas/DateTimeWithOffset' }
 
@@ -478,6 +527,7 @@ components:
         startsAt: { type: string, format: date-time }
         lots:
           type: array
+          description: Ordenados pelo início da janela de vendas, crescente, com desempate por `id` (FR-019).
           items: { $ref: '#/components/schemas/PublicLot' }
 
     PublicEventPage:
@@ -528,6 +578,7 @@ components:
         status: { $ref: '#/components/schemas/EventStatus' }
         lots:
           type: array
+          description: Ordenados por `salesStartsAt` crescente, com desempate por `id` (FR-021).
           items: { $ref: '#/components/schemas/OrganizerLot' }
 
     OrganizerEventPage:

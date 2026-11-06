@@ -176,8 +176,9 @@ de estar à venda, que o evento saiu da listagem pública e que nenhuma transiç
    listagem pública (RF-05, RN-08).
 2. **Dado** um evento em `RASCUNHO`, **Quando** o organizador tenta encerrá-lo, **Então** a
    operação é recusada, porque o ciclo não pula etapas (RN-01).
-3. **Dado** um evento `ENCERRADO`, **Quando** o organizador tenta publicá-lo, encerrá-lo de novo ou
-   devolvê-lo a rascunho, **Então** a operação é recusada indicando o status atual (RN-01).
+3. **Dado** um evento `ENCERRADO`, **Quando** o organizador tenta publicá-lo ou encerrá-lo de
+   novo, **Então** a operação é recusada indicando o status atual (RN-01). Não existe operação
+   que devolva um evento a rascunho, porque o ciclo não tem volta (RN-01, FR-002).
 4. **Dado** um evento `PUBLICADO`, **Quando** o organizador tenta publicá-lo de novo, **Então** a
    operação é recusada indicando o status atual (RN-01).
 5. **Dado** um evento `PUBLICADO` com um lote preparado com reservado 10 e vendido 5, **Quando** o
@@ -240,7 +241,8 @@ RNF-15.
    esquema de dados aplicado, sem nenhum passo manual (RNF-13).
 2. **Dado** o serviço no ar, **Quando** se consultam as verificações de vida e de prontidão,
    **Então** as duas respondem OK; **Dado** o armazenamento ou o broker indisponível, **Então** a
-   prontidão responde "não pronto" e a verificação de vida continua OK (RNF-08).
+   prontidão responde "não pronto" e a verificação de vida continua OK; **Dado** que a dependência
+   volta, **Então** a prontidão volta a responder OK sem reiniciar o serviço (RNF-08).
 3. **Dado** um item de configuração obrigatório ausente ou inválido, **Quando** o serviço inicia,
    **Então** ele não sobe e o erro nomeia o item (RNF-12).
 4. **Dado** qualquer requisição, **Quando** ela é respondida, **Então** a resposta traz um
@@ -253,7 +255,9 @@ RNF-15.
    (RNF-10).
 7. **Dado** uma proposta de mudança para a branch principal, **Quando** ela é aberta ou
    atualizada, **Então** a integração contínua roda lint, verificação de tipos e testes, e uma
-   falha bloqueia a integração (RNF-15).
+   falha deixa a proposta com a verificação reprovada. O bloqueio da integração vem da regra de
+   proteção da branch principal, que exige essa verificação e é configuração do repositório
+   remoto, não do código (RNF-15).
 
 ---
 
@@ -269,7 +273,9 @@ RNF-15.
   um lote à venda; o evento aparece ao público sem nada à venda.
 - **Evento publicado cujo início já passou**: continua `PUBLICADO` e na listagem pública até o
   organizador encerrar; nenhum lote está à venda, porque toda janela termina até o início do
-  evento (RN-05).
+  evento (RN-05). Como a listagem é por início crescente, esses eventos ficam no topo até serem
+  encerrados. É efeito intencional da letra de RF-07, que lista os eventos publicados; tirá-los da
+  vitrine é o encerramento (RF-05).
 - **Remover o último lote de um evento publicado**: é aceito se o lote não tiver reserva nem
   venda. RN-02 é condição da publicação, não um invariante permanente.
 - **Lotes com janelas sobrepostas**: são aceitos; cada lote é independente (a virada automática
@@ -287,11 +293,19 @@ RNF-15.
   sobre o instante.
 - **Paginação**: página além da última volta vazia, sem erro; tamanho de página fora do intervalo
   permitido é recusado como entrada inválida.
-- **Textos vazios ou só com espaços** nos campos obrigatórios são recusados.
+- **Textos vazios ou só com espaços** nos campos obrigatórios são recusados. Na descrição, que é
+  opcional, texto vazio ou só com espaços é guardado como ausência de descrição.
 - **Encerrar evento com reservas em aberto**: é aceito. As reservas continuam válidas até serem
   pagas ou expirarem; o encerramento só impede reservas novas, porque nenhum lote fica à venda
   (RN-08). No 001 isso é verificado com lotes preparados com reservado maior que zero; o destino
   das reservas é tratado no 002.
+- **Falha do armazenamento durante uma operação**: a operação falha como erro interno, sem
+  alterar nenhum dado e sem expor detalhe interno na resposta. Uma escrita que o armazenamento
+  recusa por violar uma invariante do lote (RN-06, RN-07) é tratada da mesma forma, porque indica
+  defeito: a regra deveria ter recusado antes.
+- **Falha ao aplicar o esquema de dados**: o serviço não sobe e o comando de subida falha
+  mostrando o erro, sem deixar o esquema aplicado pela metade. Depois de corrigir a causa, repetir
+  o comando é seguro (FR-032).
 
 ## Requirements *(mandatory)*
 
@@ -311,9 +325,10 @@ RNF-15.
   que passa a `ENCERRADO`. O encerramento não tem condição além do status: é aceito mesmo com
   lotes que têm reservado maior que zero, e não altera reservado nem vendido.
 - **FR-005** (RF-02, RN-03): Em `RASCUNHO`, o organizador DEVE poder alterar qualquer dado do
-  evento. Em `PUBLICADO` ou `ENCERRADO`, só a descrição pode ser alterada; qualquer outra
-  alteração é recusada. Essa restrição vale para os dados do evento, não para os lotes, que
-  seguem FR-009 a FR-015.
+  evento. Em `PUBLICADO` ou `ENCERRADO`, só a descrição pode ser alterada: uma alteração que
+  informe qualquer outro dado é recusada por inteiro, mesmo que o valor informado seja igual ao
+  atual. Essa restrição vale para os dados do evento, não para os lotes, que seguem FR-009 a
+  FR-015.
 - **FR-006** (RF-02, RN-05): Uma alteração da data/hora de início DEVE ser recusada se deixar
   algum lote do evento com fim de janela posterior ao novo início, e a recusa identifica os lotes
   em conflito.
@@ -328,7 +343,10 @@ RNF-15.
   informando nome, preço, quantidade total e início e fim da janela de vendas. O lote nasce com
   reservado 0, vendido 0 e disponível igual ao total.
 - **FR-010** (RF-03): O organizador DEVE poder alterar nome, preço, quantidade total e janela de
-  vendas de lotes de eventos `RASCUNHO` ou `PUBLICADO`, respeitando FR-012 a FR-014.
+  vendas de lotes de eventos `RASCUNHO` ou `PUBLICADO`, respeitando FR-012 a FR-014. A alteração
+  não afeta reservas já feitas: o preço fica congelado no pedido (RN-12, bloco 002), e "à venda" é
+  avaliado só no momento da reserva (RN-11, bloco 002). A quantidade total continua limitada por
+  reservado + vendido (FR-014).
 - **FR-011** (RF-03, RN-06): O organizador DEVE poder remover lotes de eventos `RASCUNHO` ou
   `PUBLICADO` somente se reservado e vendido forem zero.
 - **FR-012** (RN-04): O preço do lote DEVE ser um número inteiro de centavos maior que zero.
@@ -358,20 +376,24 @@ RNF-15.
   "esgotado" se vendido = total, ou "indisponível no momento" se reservado > 0 (reservas que
   podem expirar e devolver ingressos). O rótulo depende só do estoque, não da janela; com
   disponível maior que zero não há rótulo. A visão pública não expõe reservado e vendido
-  separados.
+  separados. Os lotes aparecem em ordem crescente de início da janela de vendas, com desempate
+  estável.
 - **FR-020** (RF-08): A consulta pública de um evento em `RASCUNHO`, em `ENCERRADO` ou inexistente
   DEVE responder "não encontrado", sem distinguir esses casos.
 
 **Visão do organizador sobre o estoque**
 
 - **FR-021** (RF-09): O organizador DEVE poder consultar um evento em qualquer status com seus
-  lotes e, para cada lote, total, reservado, vendido, disponível e se está à venda.
+  lotes e, para cada lote, total, reservado, vendido, disponível e se está à venda. Os lotes
+  seguem a mesma ordem de FR-019.
 
 **Consistência**
 
 - **FR-022** (RN-01, RN-03, RN-06, RN-07): Operações simultâneas sobre o mesmo evento ou lote
   DEVEM produzir resultado equivalente a executá-las uma após a outra, em alguma ordem. Depois de
-  qualquer alteração confirmada, as regras RN-01 a RN-07 continuam valendo.
+  qualquer alteração confirmada, as regras RN-01 a RN-07 continuam valendo. Isso vale também para
+  as consultas: uma consulta mostra o evento e seus lotes como estavam num mesmo instante, nunca
+  uma combinação que não existiu.
 
 **Acesso e validação**
 
@@ -380,12 +402,19 @@ RNF-15.
   key). Sem credencial ou com credencial inválida, a operação é recusada como não autenticada,
   nada muda e a resposta não revela se o recurso existe. As consultas públicas, as verificações
   de saúde e a documentação do contrato não exigem credencial.
-- **FR-024**: Entradas inválidas (campo obrigatório ausente, texto vazio, texto acima do limite,
-  número não inteiro, data/hora sem fuso, parâmetro de paginação fora do intervalo) DEVEM ser
-  recusadas com mensagem que identifica o campo e a regra. Uma operação recusada, por entrada
-  inválida ou por regra de negócio, não altera nenhum dado.
-- **FR-025**: Datas e horas DEVEM ser recebidas e devolvidas com fuso horário explícito. As
-  comparações com "agora" (RN-02, RN-08) usam o relógio do serviço.
+- **FR-024**: Entradas inválidas (corpo malformado ou acima do tamanho máximo, campo obrigatório
+  ausente, campo desconhecido, texto vazio, texto ou número acima do limite, data/hora sem fuso,
+  parâmetro de paginação não inteiro ou fora do intervalo) DEVEM ser recusadas com mensagem que
+  identifica a regra e, quando houver, o campo. Preço ou quantidade não inteiro, zero ou negativo
+  não é entrada inválida: viola RN-04 ou RN-06 e é recusado como regra de negócio (FR-012,
+  FR-014). Quando uma operação viola mais de uma regra de negócio, a recusa indica a primeira,
+  nesta ordem: as que dependem do status do evento (RN-01, RN-03, FR-015) e depois RN-02, RN-04,
+  RN-05 e RN-06. Dentro de uma mesma regra, a recusa indica todas as condições não atendidas,
+  como em FR-003. Uma operação recusada, por entrada inválida ou por regra de negócio, não altera
+  nenhum dado.
+- **FR-025**: Datas e horas DEVEM ser recebidas e devolvidas com fuso horário explícito, com
+  precisão de milissegundo; frações menores informadas na entrada são descartadas. As
+  comparações com "agora" (RN-02, RN-08) usam o relógio do serviço, na mesma precisão.
 
 **Operação e observabilidade (RNF desde 001)**
 
@@ -395,17 +424,23 @@ RNF-15.
   correlação na entrada, devolvido na resposta e presente em todas as linhas de log daquela
   requisição. A propagação por mensagens entra no 002.
 - **FR-028** (RNF-07): Os logs DEVEM ser estruturados, uma linha por ocorrência, com no mínimo
-  instante, nível, nome do serviço, mensagem e, quando houver, o identificador de correlação. A
-  credencial do organizador nunca é registrada.
+  instante, nível, nome do serviço, mensagem e, quando houver, o identificador de correlação.
+  Isso vale para todos os logs do serviço, inclusive os da inicialização, da falha de
+  configuração e da aplicação do esquema de dados. De cada requisição só são registrados método,
+  caminho, status, duração e identificador de correlação; corpo, parâmetros de consulta,
+  cabeçalhos e valores de entrada nunca são registrados, e a credencial do organizador nunca
+  aparece em log. Uma falha inesperada é registrada com o detalhe necessário para diagnóstico,
+  que nunca vai na resposta. As chamadas às verificações de saúde não geram linha de log de
+  acesso.
 - **FR-029** (RNF-08): O serviço DEVE expor uma verificação de vida e uma de prontidão; a de
-  prontidão só responde OK quando o armazenamento do catálogo e o broker de mensagens estão
-  acessíveis. Já no 001 o catálogo mantém conexão com o broker, embora só passe a trocar
-  mensagens no 002.
+  prontidão responde OK se e somente se o armazenamento do catálogo e o broker de mensagens estão
+  acessíveis, e volta a responder OK sozinha quando eles voltam, sem reiniciar o serviço. Já no
+  001 o catálogo mantém conexão com o broker, embora só passe a trocar mensagens no 002.
 - **FR-030** (RNF-10): O serviço DEVE publicar a documentação do seu contrato, cobrindo todas as
   operações, com entradas, respostas, erros e a indicação de quais exigem credencial.
 - **FR-031** (RNF-12): Toda configuração, incluindo a credencial do organizador, DEVE vir de fora
   do código e ser validada na inicialização. Item ausente ou inválido impede o serviço de subir,
-  com erro que nomeia o item.
+  com erro que nomeia o item e o motivo, sem mostrar o valor.
 - **FR-032** (RNF-13): Um único comando, a partir de um clone limpo, DEVE subir o catálogo, seu
   armazenamento e o broker de mensagens, com o esquema de dados aplicado, sem passo manual. O
   serviço só conta como no ar quando a verificação de prontidão responde OK.
@@ -474,8 +509,9 @@ e2e do RNF-14 (bloco 003); RNF-16 e RNF-17 (bloco 004).
   disponível ≥ 0, inclusive em lotes preparados com reservado e vendido diferentes de zero.
 - **SC-004**: Nenhum evento em `RASCUNHO` ou `ENCERRADO` é visível ao público, e 100% das
   operações do organizador sem credencial válida são recusadas.
-- **SC-005**: Com pelo menos 1.000 eventos publicados, percorrer todas as páginas da listagem
-  pública devolve cada evento exatamente uma vez, na ordem de data/hora de início.
+- **SC-005**: Com pelo menos 1.000 eventos publicados e nenhuma alteração durante a varredura,
+  percorrer todas as páginas da listagem pública devolve cada evento exatamente uma vez, na ordem
+  de data/hora de início.
 - **SC-006**: A partir de um clone limpo, o catálogo fica pronto para a primeira consulta com um
   único comando e zero passos manuais.
 - **SC-007**: Para qualquer requisição, filtrar os logs pelo identificador de correlação
@@ -501,13 +537,28 @@ e2e do RNF-14 (bloco 003); RNF-16 e RNF-17 (bloco 004).
   15000 (RN-04).
 - **Campos e limites**: nome, local e data/hora de início do evento são obrigatórios; a descrição
   é opcional. Limites padrão: nome do evento e local até 200 caracteres, descrição até 5.000,
-  nome do lote até 100. Nomes de lote não precisam ser únicos dentro do evento. O plan pode
-  ajustar os limites.
-- **Paginação**: tamanho de página padrão 20, máximo 100, nas listagens pública e do organizador,
-  com ordenação por data/hora de início crescente e desempate estável.
-- **Identificador de correlação**: se a requisição já trouxer um identificador válido, ele é
-  reaproveitado; senão, o serviço gera um.
+  nome do lote até 100. Os limites contam caracteres Unicode depois de retirar os espaços das
+  pontas, e o texto é guardado assim. Preço e quantidade vão até 2.147.483.647, e datas usam ano
+  com quatro dígitos. Nomes de lote não precisam ser únicos dentro do evento, e não há limite de
+  lotes por evento, por decisão de escopo. O plan pode ajustar os limites.
+- **Paginação**: tamanho de página padrão 20, máximo 100, e número de página de 1 a
+  2.147.483.647, nas listagens pública e do organizador, com ordenação por data/hora de início
+  crescente e desempate estável.
+- **Identificador de correlação**: se a requisição já trouxer um identificador válido, isto é,
+  um UUID, ele é reaproveitado; qualquer outro valor é descartado e o serviço gera um.
 - **Verificações de saúde e documentação do contrato** são abertas, sem credencial.
+- **Inicialização e parada**: só configuração ausente ou inválida impede o serviço de subir
+  (FR-031). Com o armazenamento ou o broker inacessíveis, ele sobe com a prontidão em "não
+  pronto" e fica pronto quando eles voltam (FR-029). O desligamento gracioso é o RNF-09, que vale
+  a partir do 002.
+- **Sem metas de tempo no 001**: a subida do ambiente e a volta da prontidão não têm prazo, por
+  decisão de escopo. Metas de desempenho são do bloco 004 (RNF-16).
+- **Credencial do organizador**: é lida da configuração na inicialização, então trocá-la exige
+  reiniciar o serviço. O valor de desenvolvimento fica declarado junto do comando de subida e pode
+  ser substituído sem editar arquivo versionado; a credencial real nunca é versionada. Não há
+  limite de tentativas com credencial errada, por decisão de escopo: a credencial tem comprimento
+  mínimo, definido no plan, que torna tentativa e erro inviável, e autenticação além da API key
+  está fora de escopo (Constituição, Princípio VIII).
 - **Estoque parado**: reservado e vendido só mudam a partir do 002, por mensagens vindas do
   `orders`. Nesta feature eles ficam em zero, e as regras que dependem deles são verificadas com
   lotes preparados nesse estado.
@@ -516,7 +567,9 @@ e2e do RNF-14 (bloco 003); RNF-16 e RNF-17 (bloco 004).
   plan, como pedem
   `docs/requisitos.md` e a constituição.
 - **Dependências**: esta é a primeira feature e não depende de outra. Os blocos 002 a 004
-  dependem dela: do lote, do estoque e da regra de "à venda".
+  dependem dela: do lote, do estoque e da regra de "à venda". A disputa entre encerrar as vendas
+  e reservar estoque ao mesmo tempo é resolvida pela técnica de reserva do 002, registrada em ADR
+  que estende ou substitui o ADR-0003.
 - **Perguntas em aberto de `docs/requisitos.md` que tocam esta feature**, resolvidas no clarify de
   2026-11-05 (ver Clarifications):
   - **Nº 3** (encerrar com pedidos `RESERVADO` em aberto): o encerramento é aceito e as reservas
