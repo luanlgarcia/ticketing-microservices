@@ -253,11 +253,11 @@ RNF-15.
 6. **Dado** o serviço no ar, **Quando** se consulta a documentação do contrato, **Então** todas as
    operações aparecem, com entradas, respostas, erros e a indicação de quais exigem credencial
    (RNF-10).
-7. **Dado** uma proposta de mudança para a branch principal, **Quando** ela é aberta ou
+7. **Dado** uma proposta de mudança para qualquer branch, **Quando** ela é aberta ou
    atualizada, **Então** a integração contínua roda lint, verificação de tipos e testes, e uma
-   falha deixa a proposta com a verificação reprovada. O bloqueio da integração vem da regra de
-   proteção da branch principal, que exige essa verificação e é configuração do repositório
-   remoto, não do código (RNF-15).
+   falha deixa a proposta com a verificação reprovada. O bloqueio da integração na branch
+   principal vem da regra de proteção dela, que exige essa verificação e é configuração do
+   repositório remoto, não do código (RNF-15).
 
 ---
 
@@ -449,7 +449,8 @@ RNF-15.
   serviço, não contra substitutos em memória. O teste e2e do fluxo de compra não se aplica a esta
   feature (entra no 003).
 - **FR-034** (RNF-15): A integração contínua DEVE rodar lint, verificação de tipos e os testes em
-  toda proposta de mudança para a branch principal.
+  toda proposta de mudança, qualquer que seja a branch de destino, e em todo push na branch
+  principal.
 
 ### Rastreabilidade
 

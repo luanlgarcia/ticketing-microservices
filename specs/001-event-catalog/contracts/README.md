@@ -29,24 +29,25 @@ credencial (RNF-10).
 
 ## Catálogo de erros
 
-Todo erro tem corpo `{ code, message, details? }`. O `code` é o contrato; o `message` é texto
-livre em inglês. Uma operação recusada não altera nenhum dado (FR-024).
+Todo erro tem corpo `{ code, message, details? }`. O `code` e o `reason` de cada item de
+`details` são contrato; o `message` é texto livre em inglês. Uma operação recusada não altera
+nenhum dado (FR-024).
 
-| HTTP | `code` | Quando | `details[].reason` | Regra |
+| HTTP | `code` | Quando | `details[]` | Regra |
 |---|---|---|---|---|
-| 400 | `VALIDATION_ERROR` | Forma inválida: corpo que não é JSON válido ou sem `Content-Type: application/json`, corpo acima de 100 KB, campo obrigatório ausente, tipo JSON errado, campo ou parâmetro de query desconhecido, texto vazio ou acima do limite, inteiro acima de 2.147.483.647, data sem fuso ou fora do formato, `page` ou `pageSize` não inteiro ou fora do intervalo, `status` desconhecido, corpo de PATCH vazio | motivo e, quando houver, `field` (ex.: `MALFORMED_BODY`, `BODY_TOO_LARGE`, `REQUIRED`, `UNKNOWN_FIELD`, `TOO_LONG`, `MISSING_TIMEZONE`, `OUT_OF_RANGE`) | FR-024, FR-025 |
+| 400 | `VALIDATION_ERROR` | Forma inválida: corpo que não é JSON válido ou sem `Content-Type: application/json`, corpo acima de 100 KB, campo obrigatório ausente, tipo JSON errado, campo ou parâmetro de query desconhecido, texto vazio ou acima do limite, inteiro acima de 2.147.483.647, data sem fuso ou fora do formato, `page` ou `pageSize` não inteiro ou fora do intervalo, `status` desconhecido, corpo de PATCH vazio | `reason` e, quando houver, `field`. Motivos: `MALFORMED_BODY`, `BODY_TOO_LARGE`, `REQUIRED`, `UNKNOWN_FIELD`, `INVALID_TYPE`, `NULL_NOT_ALLOWED`, `EMPTY`, `EMPTY_PATCH`, `TOO_LONG`, `MISSING_TIMEZONE`, `INVALID_DATE`, `OUT_OF_RANGE` | FR-024, FR-025 |
 | 401 | `UNAUTHENTICATED` | Rota do organizador sem `X-API-Key` ou com valor inválido | — | RNF-11, FR-023 |
 | 404 | `EVENT_NOT_FOUND` | Evento inexistente ou id que não é UUID; na visão pública, também `DRAFT` e `CLOSED` | — | FR-020 |
-| 404 | `LOT_NOT_FOUND` | Lote inexistente ou de outro evento | — | Edge case "Identificadores" |
-| 422 | `INVALID_STATUS_TRANSITION` | Publicar fora de `DRAFT`, encerrar fora de `PUBLISHED` | `currentStatus` | RN-01, FR-002 |
-| 422 | `EVENT_NOT_PUBLISHABLE` | Publicar `DRAFT` sem lote ou com início ≤ agora; lista todas as condições não atendidas | `NO_LOTS`, `START_NOT_IN_FUTURE` | RN-02, FR-003 |
-| 422 | `EVENT_FIELD_NOT_EDITABLE` | Alterar nome, local ou início em `PUBLISHED` ou `CLOSED` | `field` de cada campo recusado | RN-03, FR-005 |
-| 422 | `EVENT_START_CONFLICTS_WITH_LOTS` | Novo início anterior ao fim da janela de algum lote | `lotIds` | RN-05, FR-006 |
-| 422 | `EVENT_NOT_DELETABLE` | Excluir evento fora de `DRAFT` | `currentStatus` | RN-03, FR-007 |
-| 422 | `LOTS_FROZEN` | Criar, alterar ou remover lote de evento `CLOSED` | `currentStatus` | FR-015 |
-| 422 | `INVALID_LOT_PRICE` | Preço não inteiro ou ≤ 0 | `field: priceCents` | RN-04, FR-012 |
-| 422 | `INVALID_SALES_WINDOW` | Início ≥ fim, ou fim depois do início do evento | `START_NOT_BEFORE_END`, `END_AFTER_EVENT_START` | RN-05, FR-013 |
-| 422 | `INVALID_LOT_QUANTITY` | Total não inteiro ou ≤ 0, ou menor que reservado + vendido | `NOT_POSITIVE_INTEGER`, `BELOW_COMMITTED` (+ `committed`) | RN-06, FR-014 |
+| 404 | `LOT_NOT_FOUND` | Lote inexistente, de outro evento ou id que não é UUID | — | Edge case "Identificadores" |
+| 422 | `INVALID_STATUS_TRANSITION` | Publicar fora de `DRAFT`, encerrar fora de `PUBLISHED` | `reason: STATUS_NOT_ALLOWED`, com `currentStatus` | RN-01, FR-002 |
+| 422 | `EVENT_NOT_PUBLISHABLE` | Publicar `DRAFT` sem lote ou com início ≤ agora; lista todas as condições não atendidas | `reason: NO_LOTS` e/ou `START_NOT_IN_FUTURE`, um item por condição | RN-02, FR-003 |
+| 422 | `EVENT_FIELD_NOT_EDITABLE` | Alterar nome, local ou início em `PUBLISHED` ou `CLOSED` | `reason: NOT_EDITABLE`, com `field`, um item por campo recusado | RN-03, FR-005 |
+| 422 | `EVENT_START_CONFLICTS_WITH_LOTS` | Novo início anterior ao fim da janela de algum lote | `reason: LOT_WINDOW_ENDS_AFTER_START`, com `lotIds` em ordem crescente | RN-05, FR-006 |
+| 422 | `EVENT_NOT_DELETABLE` | Excluir evento fora de `DRAFT` | `reason: STATUS_NOT_ALLOWED`, com `currentStatus` | RN-03, FR-007 |
+| 422 | `LOTS_FROZEN` | Criar, alterar ou remover lote de evento `CLOSED` | `reason: STATUS_NOT_ALLOWED`, com `currentStatus` | FR-015 |
+| 422 | `INVALID_LOT_PRICE` | Preço não inteiro ou ≤ 0 | `reason: NOT_POSITIVE_INTEGER`, com `field: priceCents` | RN-04, FR-012 |
+| 422 | `INVALID_SALES_WINDOW` | Início ≥ fim, ou fim depois do início do evento | `reason: START_NOT_BEFORE_END` e/ou `END_AFTER_EVENT_START`, um item por condição | RN-05, FR-013 |
+| 422 | `INVALID_LOT_QUANTITY` | Total não inteiro ou ≤ 0, ou menor que reservado + vendido | um único item, com `field: totalQuantity`: `reason: NOT_POSITIVE_INTEGER` ou `BELOW_COMMITTED` (com `committed`), nunca os dois, porque `BELOW_COMMITTED` só vale para total inteiro positivo | RN-06, FR-014 |
 | 422 | `LOT_NOT_REMOVABLE` | Remover lote com reserva ou venda | — | RN-06, FR-011 |
 | 500 | `INTERNAL_ERROR` | Falha inesperada, inclusive banco indisponível durante a operação e escrita recusada por `CHECK` do banco; sem detalhe interno no corpo, que fica no log com o `correlationId` | — | FR-024, FR-028 |
 

@@ -66,9 +66,9 @@ Erros de domínio do lote:
 
 | Código | Regra | Detalhe |
 |---|---|---|
-| `INVALID_LOT_PRICE` | RN-04 | preço não inteiro ou ≤ 0 |
+| `INVALID_LOT_PRICE` | RN-04 | `reason`: `NOT_POSITIVE_INTEGER` (preço não inteiro ou ≤ 0) |
 | `INVALID_SALES_WINDOW` | RN-05 | `reason`: `START_NOT_BEFORE_END` ou `END_AFTER_EVENT_START` |
-| `INVALID_LOT_QUANTITY` | RN-06 | `reason`: `NOT_POSITIVE_INTEGER` ou `BELOW_COMMITTED` (com `committed = reserved + sold`) |
+| `INVALID_LOT_QUANTITY` | RN-06 | `reason`: `NOT_POSITIVE_INTEGER` ou `BELOW_COMMITTED` (com `committed = reserved + sold`), nunca os dois: `BELOW_COMMITTED` só é avaliado quando o total é inteiro positivo |
 
 ## Valores derivados
 
@@ -127,7 +127,9 @@ não encerrado.
 
 ## Persistência (banco `catalog`)
 
-Descrição lógica das tabelas. A migration é escrita na implementação (R5) e segue esta tabela.
+Descrição lógica das tabelas. Na implementação, ela vira o `schema.ts` do Drizzle, de onde o
+drizzle-kit gera a migration SQL. Antes do commit, o SQL gerado é revisado contra esta seção (R4,
+R5).
 
 ### Tabela `events`
 
@@ -162,6 +164,13 @@ Constraint de tabela: `lots_stock_invariant CHECK (reserved + sold <= total_quan
 `CHECK` de `reserved` e `sold`, ela garante `available ≥ 0` em qualquer commit (RN-07, Princípio
 IV), venha a escrita do organizador (001) ou da reserva (002).
 
+Todo `CHECK` tem nome, porque o `check()` do Drizzle exige um, e a revisão da migration confere
+cada nome com sua expressão:
+
+- `events_status_check` em `events`;
+- `lots_price_cents_check`, `lots_total_quantity_check`, `lots_reserved_check`,
+  `lots_sold_check`, `lots_sales_window_check` e `lots_stock_invariant` em `lots`.
+
 Índice: `lots_event_id_idx` em `(event_id, id)`, que atende a carga dos lotes do evento e o lock
 na ordem por id.
 
@@ -181,8 +190,9 @@ nenhum chegue ao banco e vire erro interno.
 A gravação do organizador nunca escreve `reserved` nem `sold`. A remoção de lote usa
 `reserved = 0 AND sold = 0` na própria cláusula do `DELETE`, como guarda adicional.
 
-Se um `CHECK` recusar uma escrita, é defeito no domínio, que deveria ter recusado antes: a
-transação é desfeita e a operação responde 500 `INTERNAL_ERROR`, sem detalhe no corpo.
+Se um `CHECK` recusar uma escrita, ou se a guarda do `DELETE` impedir a remoção, é defeito no
+domínio, que deveria ter recusado antes. A transação é desfeita e a operação responde 500
+`INTERNAL_ERROR`, sem detalhe no corpo.
 
 ## Visões de leitura
 

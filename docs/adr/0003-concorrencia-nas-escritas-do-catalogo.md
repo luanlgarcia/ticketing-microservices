@@ -69,7 +69,7 @@ Alternativas descartadas:
   - publicar e excluir ao mesmo tempo;
   - publicações simultâneas;
   - reduções simultâneas do total;
-  - encerrar durante a criação de lote;
+  - encerrar durante a criação, a alteração ou a remoção de lote;
   - mudar o início durante a alteração de janela.
 - Sem limite de espera pelo lock no 001. Nenhuma transação sob o lock faz chamada externa, e
   todas duram milissegundos, então a espera fica limitada pela transação que segura o lock. O

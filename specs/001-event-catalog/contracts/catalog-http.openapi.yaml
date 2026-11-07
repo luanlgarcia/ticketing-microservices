@@ -6,7 +6,8 @@ info:
     Contrato HTTP de referência do serviço `catalog` no bloco 001 (RF-01 a RF-09, RN-01 a RN-08).
     O serviço gera o próprio documento a partir do código (`/docs` e `/docs/openapi.json`), e um
     teste de integração confere que o documento gerado contém todas as operações deste arquivo,
-    com os mesmos códigos de resposta e a mesma exigência de credencial (RNF-10).
+    com os mesmos códigos de resposta, a mesma exigência de credencial e os mesmos parâmetros,
+    corpos de requisição e corpos de resposta 2xx (RNF-10, FR-030).
 
     Convenções:
     - Datas e horas: ISO 8601 com fuso obrigatório na entrada (`Z` ou `±hh:mm`) e ano com quatro

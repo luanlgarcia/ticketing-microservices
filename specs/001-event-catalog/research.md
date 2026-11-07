@@ -62,54 +62,106 @@ Nenhum item do Technical Context ficou como NEEDS CLARIFICATION.
   - `CatalogEvent` ou `TicketedEvent`: verboso, e o prefixo não acrescenta significado.
   - Chamar mensagens de "integration events": reintroduz a ambiguidade que se quer evitar.
 
-## R4. Acesso a dados: Kysely sobre `pg` ([ADR-0001](../../docs/adr/0001-acesso-a-dados-com-kysely.md))
+## R4. Acesso a dados: Drizzle sobre `pg` ([ADR-0001](../../docs/adr/0001-acesso-a-dados-com-drizzle.md))
 
-- **Decisão**: usar o query builder Kysely, com o driver `pg` (node-postgres), na infraestrutura
-  do `catalog`. Os tipos das tabelas são escritos à mão em `infrastructure/database/schema.ts`.
-  As entidades de domínio não conhecem o Kysely; os repositórios fazem o mapeamento linha ↔
-  entidade.
+- **Decisão**:
+  - **Biblioteca.** `drizzle-orm` com o driver `pg` (node-postgres, via
+    `drizzle-orm/node-postgres`), na infraestrutura do `catalog`.
+  - **Schema.** Tabelas, índices e `CHECK` são declarados com `pgTable` em
+    `infrastructure/database/schema.ts`, seguindo o [data-model.md](data-model.md). Os tipos de
+    linha derivam dele (`$inferSelect`, `$inferInsert`), sem tipo escrito à mão. Colunas
+    `timestamptz` usam `timestamp(..., { withTimezone: true, mode: 'date' })`; sem
+    `withTimezone`, o Drizzle cria `timestamp` sem fuso (R13).
+  - **Camadas.** As entidades de domínio não conhecem o Drizzle; os repositórios fazem o
+    mapeamento linha ↔ entidade.
+  - **Consultas.** As escritas usam o query builder (`select`, `insert`, `update`, `delete`)
+    dentro de `db.transaction`. A API relacional (`db.query`) fica fora dos caminhos com lock,
+    porque não expressa `FOR UPDATE`. O que o builder não expressar usa o template `sql`, com
+    valores como parâmetros; `sql.raw` e concatenação de string não são usados. O ADR-0001 mostra
+    como cada técnica do [ADR-0003](../../docs/adr/0003-concorrencia-nas-escritas-do-catalogo.md)
+    fica escrita e onde o `sql` é necessário: nos `CHECK` do schema e, no 002, no `UPDATE`
+    condicional.
 - **Racional**:
   - O núcleo do projeto é SQL atômico: `SELECT ... FOR UPDATE`, `UPDATE` condicional e `CHECK`.
-    O Kysely gera exatamente o SQL escrito, com tipos, e permite `sql` cru quando preciso.
-  - Não exige decorators nas entidades (Princípio VI) e não esconde a transação.
-  - O mesmo pacote resolve migrations (R5), o que evita mais uma biblioteca.
+    O query builder do Drizzle gera o SQL escrito, com tipos, e o template `sql` cobre o resto
+    sem abrir mão dos parâmetros.
+  - Não exige decorators nas entidades (Princípio VI): o `pgTable` é modelo de persistência e fica
+    na infraestrutura. Não esconde a transação.
+  - O mesmo `schema.ts` tipa as consultas e gera as migrations (R5), então tipos e banco não
+    precisam ser sincronizados à mão.
+  - O Drizzle já é conhecido de quem desenvolve o projeto.
 - **Alternativas consideradas**:
   - TypeORM ou MikroORM: o caminho natural usa decorators nas entidades, o que obrigaria a manter
     um modelo de persistência paralelo. A unidade de trabalho implícita esconde o SQL que precisa
     ser visível.
   - Prisma: `UPDATE` condicional que compara colunas (`reserved + sold <= total`) exige SQL cru,
     e o client gerado define a forma do repositório.
-  - Drizzle: equivalente ao Kysely em tipagem. O Kysely foi preferido pela API mais próxima do
-    SQL e pelo migrator embutido.
+  - Kysely: API próxima do SQL e migrator embutido, mas os tipos das tabelas são escritos à mão e
+    precisam ser sincronizados a cada migration. O Drizzle deriva esses tipos do schema e já é
+    conhecido de quem desenvolve o projeto.
   - `pg` puro: transparência máxima, mas sem tipos nas consultas; erros de coluna só aparecem em
     teste.
 
 ## R5. Migrations
 
 - **Decisão**:
-  - **Runner**: o `Migrator` do Kysely, com um provider estático. Um índice em
-    `infrastructure/database/migrations/index.ts` exporta cada migration, sem leitura de diretório
-    nem `import()` dinâmico.
+  - **Geração**: o `drizzle-kit generate` compara o `schema.ts` com o último snapshot e gera a
+    migration em SQL em `services/catalog/drizzle/`, conforme `drizzle.config.ts` (que não tem
+    credencial de banco, porque `generate` não conecta). A primeira é
+    `0000_create_catalog_schema.sql`, gerada com `--name create_catalog_schema`.
+    - **Versionamento.** Vão para o git os arquivos `.sql` e a pasta `meta/`, com o journal e os
+      snapshots de que o drizzle-kit precisa para a próxima geração.
+    - **SQL fora do schema.** O que o drizzle-kit não gera (dados, SQL que o schema não descreve)
+      vai numa migration criada com `--custom`, também em SQL.
+    - **Sem `push`.** `drizzle-kit push` não é usado.
+  - **Revisão**: o SQL gerado é lido antes do commit e conferido contra o
+    [data-model.md](data-model.md):
+    - tipos e nulidade;
+    - cada `CHECK`, com nome e expressão;
+    - FK com `ON DELETE CASCADE`;
+    - índices.
+
+    Nenhum commit leva `schema.ts` alterado sem a migration correspondente. Uma migration gerada
+    numa branch precisa continuar a última da pasta no merge; se outra entrar antes na `main`,
+    ela é gerada de novo, porque o migrator só aplica migrations mais novas que a última
+    registrada.
+  - **Runner**: a função `migrate` de `drizzle-orm/node-postgres/migrator`, que lê os arquivos
+    SQL de `drizzle/`. Ela é chamada por uma função exportada de
+    `infrastructure/database/migrate.ts`, usada pelo entrypoint do `catalog-migrate` e pelo setup
+    dos testes. O `drizzle-kit` é dependência de desenvolvimento e não entra na imagem; a pasta
+    `drizzle/` entra (R20).
   - **Execução**:
     - No compose, as migrations rodam num serviço de execução única, `catalog-migrate`, que usa a
       mesma imagem do `catalog` com outro comando. O `catalog` só sobe depois que ele termina com
       sucesso (`depends_on: condition: service_completed_successfully`).
-    - Nos testes, o mesmo migrator roda contra o PostgreSQL do Testcontainers.
+    - Nos testes, a mesma função roda contra o PostgreSQL do Testcontainers (R17).
   - **Falha**: o migrator roda as migrations pendentes numa única transação, porque o PostgreSQL
     tem DDL transacional. Uma falha desfaz tudo e o schema fica como estava. O `catalog-migrate`
     termina com código diferente de zero, o `catalog` não sobe e o `docker compose up --wait`
     falha mostrando o erro. Corrigida a causa, rodar de novo é seguro: o migrator aplica só o que
-    não está registrado na tabela de controle e usa lock contra execução simultânea.
+    não está registrado na sua tabela de controle.
+  - **Execução simultânea**: o `migrate.ts` não depende de lock do migrator. Ele abre uma única
+    conexão (`pg.Client`), toma `pg_advisory_lock` com uma chave constante passada como
+    parâmetro (`` sql`select pg_advisory_lock(${MIGRATION_LOCK_KEY})` ``), roda o migrator nessa
+    mesma conexão e libera o lock ao fim. Uma segunda execução espera a primeira e depois não
+    encontra nada pendente.
   - **Logs**: o `catalog-migrate` usa o mesmo logger JSON do serviço (R15).
 - **Racional**:
   - Atende RNF-13 (migrations aplicadas pelo `docker compose up`, sem passo manual).
   - Separar a migration da subida do serviço evita corrida quando houver várias instâncias (004).
-  - O provider estático funciona igual em produção (JS compilado) e no Jest (TS), sem depender
-    de como cada ambiente resolve imports dinâmicos.
+  - Gerar a migration do mesmo schema que tipa as consultas elimina a sincronização manual entre
+    tipos e banco. Versionar e revisar o SQL mantém visível o que roda em produção, como o
+    `CHECK` que protege o estoque.
+  - As migrations são arquivos SQL lidos do disco, sem import de módulo, e funcionam igual em
+    produção (JS compilado) e no Jest (TS).
 - **Alternativas consideradas**:
   - Migrar na inicialização do próprio serviço: acopla boot e schema, e várias instâncias
     disputariam o lock de migration.
-  - node-pg-migrate ou dbmate: mais uma ferramenta além do Kysely, sem ganho no 001.
+  - `drizzle-kit migrate` no `catalog-migrate`: põe uma ferramenta de desenvolvimento na imagem de
+    runtime e roda fora do logger JSON e da validação de ambiente do serviço (R11, R15).
+  - `drizzle-kit push`: aplica o schema direto no banco, sem migration versionada nem revisão.
+  - node-pg-migrate ou dbmate com SQL escrito à mão: o schema existiria duas vezes, no
+    `schema.ts` e no SQL, e voltaria a sincronização manual.
 
 ## R6. Concorrência e invariantes ([ADR-0003](../../docs/adr/0003-concorrencia-nas-escritas-do-catalogo.md))
 
@@ -157,6 +209,11 @@ Nenhum item do Technical Context ficou como NEEDS CLARIFICATION.
 ## R7. Transações, portas e camadas
 
 - **Decisão**:
+  - **Portas no domínio.** As portas ficam em `src/domain/ports/`, porque o Princípio VI diz que a
+    infraestrutura implementa as portas definidas pelo domínio: `Clock`, `IdGenerator`,
+    `UnitOfWork`, `EventRepository` e `CatalogReadRepository`. São interfaces TypeScript sem
+    dependência externa. Os casos de uso as recebem no construtor, e a infraestrutura as
+    implementa.
   - **Comandos.** Os casos de uso de comando dependem da porta `UnitOfWork`, que expõe
     `run(work)` e entrega ao `work` os repositórios ligados à transação (no 001, só
     `EventRepository`). Esse repositório tem três métodos:
@@ -168,6 +225,10 @@ Nenhum item do Technical Context ficou como NEEDS CLARIFICATION.
     instrução SQL ou numa transação só de leitura em `REPEATABLE READ`. Assim uma escrita
     concorrente nunca produz uma combinação que não existiu (FR-022). Os lotes vêm ordenados por
     `sales_starts_at, id` (FR-019).
+  - **Visibilidade pública.** `listPublished` e `findPublishedById` só devolvem eventos
+    `PUBLISHED`. O filtro faz parte do contrato da porta e fica no SQL, porque a paginação depende
+    dele. É semântica de consulta de RF-07 e RF-08, não regra RN. Por isso é provado contra o
+    banco real, e não por teste unitário com fake.
   - **Valores derivados.** Disponível, "à venda" e o rótulo de esgotamento são calculados por
     funções puras do domínio (`lot-availability.ts`), chamadas pelos casos de uso de consulta, e
     nunca em SQL. Assim RN-07 e RN-08 têm uma implementação só, usada pelas duas visões (FR-017).
@@ -183,6 +244,8 @@ Nenhum item do Technical Context ficou como NEEDS CLARIFICATION.
     esconde onde o lock acontece.
   - Repositório com callback (`modify(id, fn)`): resolve o 001, mas não comporta o outbox na
     mesma transação.
+  - Portas em `src/application/ports/`: comum em Clean Architecture, mas contraria a letra do
+    Princípio VI.
 
 ## R8. Relógio e identificadores
 
@@ -253,7 +316,8 @@ Nenhum item do Technical Context ficou como NEEDS CLARIFICATION.
     ficam no `compose.yaml`.
   - **Falha legível.** Variável ausente ou inválida derruba o boot com erro que nomeia a
     variável e o motivo, nunca o valor, para não expor `ORGANIZER_API_KEY` nem a senha embutida
-    em `DATABASE_URL` (Princípio V). O erro sai como linha JSON, como os demais logs (R15).
+    em `DATABASE_URL` (Princípio V). O erro sai como linha JSON na saída padrão, como os demais
+    logs (R15).
   - **Variáveis do `catalog` no 001**:
 
     | Variável | Regra |
@@ -398,8 +462,11 @@ Nenhum item do Technical Context ficou como NEEDS CLARIFICATION.
   - **Erro 500.** É registrado em nível `error`, com `correlationId`, `code` e stack. O corpo da
     resposta não traz nada disso.
   - **Fora de requisição.** Subida, reconexão ao broker e `catalog-migrate` usam o mesmo formato
-    e os mesmos campos, sem `correlationId`. A falha de configuração acontece antes de o logger do
-    Nest existir e também sai como uma linha JSON.
+    e os mesmos campos, sem `correlationId`, e nunca registram `DATABASE_URL` nem `RABBITMQ_URL`,
+    que contêm senha. A falha de configuração acontece antes de o logger do Nest existir e também
+    sai como uma linha JSON.
+  - **Destino.** Toda linha vai para a saída padrão (stdout), inclusive as de erro e a falha de
+    configuração, como pede o Princípio V. Nada é escrito em stderr.
 - **Racional**:
   - Atende FR-027, FR-028, SC-007 e o Princípio V.
   - O contexto em `AsyncLocalStorage` não depende de HTTP: no 002, o consumidor de mensagens põe
@@ -420,7 +487,16 @@ Nenhum item do Technical Context ficou como NEEDS CLARIFICATION.
   - **Contrato de referência.** É o arquivo
     [contracts/catalog-http.openapi.yaml](contracts/catalog-http.openapi.yaml). Um teste de
     integração confere que o documento gerado contém todas as operações do contrato, com os
-    códigos de resposta e a exigência de credencial.
+    códigos de resposta e a exigência de credencial, e também as entradas e respostas que FR-030
+    pede:
+    - os parâmetros;
+    - o corpo de cada requisição;
+    - o corpo das respostas 2xx.
+
+    A comparação olha nomes das propriedades, `required`, tipo, anulabilidade e limites
+    numéricos e de tamanho, depois de resolver os `$ref`. A anulabilidade é normalizada, porque o
+    contrato usa OpenAPI 3.1 (`type: [string, 'null']`) e o `@nestjs/swagger` pode gerar 3.0
+    (`nullable: true`).
 - **Racional**: atende FR-030 e RNF-10. Gerar o documento do código evita que ele envelheça, e o
   teste impede que o código se afaste do contrato planejado.
 - **Alternativas consideradas**: servir o YAML escrito à mão. Ele envelheceria em relação ao
@@ -434,18 +510,24 @@ Nenhum item do Technical Context ficou como NEEDS CLARIFICATION.
     fixo. Toda regra de RN-01 a RN-08 tem pelo menos um teste cujo nome cita o ID (FR-033,
     SC-008).
   - **Testes de integração** (`test/integration/`): rodam contra PostgreSQL e RabbitMQ reais,
-    iniciados por Testcontainers com as mesmas imagens do compose. Cobrem:
-    - repositórios e migrations;
+    iniciados por Testcontainers com as mesmas imagens do compose. O schema do banco de teste é
+    criado pela mesma função de `migrate.ts` que o `catalog-migrate` usa, aplicando as migrations
+    SQL versionadas em `drizzle/`, nunca `drizzle-kit push` (R5). Cobrem:
+    - migrations: aplicá-las de novo não muda nada, e cada `CHECK` de `events` e `lots` recusa,
+      direto no banco, a escrita que viola a regra;
+    - repositórios;
     - a API HTTP de ponta a ponta: autenticação, validação, códigos de erro, paginação, visões e
       correlation id;
     - logs sem credencial;
-    - prontidão com banco ou broker parados, em containers próprios do teste;
+    - logs do `catalog-migrate` e da conexão com banco e broker, em JSON e sem as URLs;
+    - prontidão com banco ou broker parados, e subida com cada um deles inacessível, em
+      containers próprios do teste;
     - documento OpenAPI contra o contrato;
     - concorrência: operações disparadas em paralelo de verdade (`Promise.all` sobre conexões
       distintas), com verificação das invariantes no fim.
   - **Lotes preparados.** Lotes com reservado ou vendido diferentes de zero são montados por um
-    helper de teste que escreve direto no banco, já que nenhuma operação do 001 altera esses
-    campos.
+    helper de teste (`test/support/fixtures.ts`) que grava `reserved` e `sold` direto no banco com
+    o `update` do Drizzle, já que nenhuma operação do 001 altera esses campos.
 - **Racional**:
   - Atende o Princípio VII, que proíbe substituto em memória no teste de integração, e o
     Princípio IV, que exige prova concorrente contra PostgreSQL real. Os testes de concorrência
@@ -453,7 +535,7 @@ Nenhum item do Technical Context ficou como NEEDS CLARIFICATION.
     - publicar e excluir o mesmo rascunho;
     - N publicações simultâneas;
     - reduções simultâneas do total de um lote com reservado + vendido = 30;
-    - encerrar durante a criação de lote;
+    - encerrar durante a criação, a alteração ou a remoção de lote;
     - mudar a data de início durante a alteração da janela de um lote.
 
     Resultados aceitos em cada teste, um por execução em série possível (FR-022):
@@ -466,11 +548,17 @@ Nenhum item do Technical Context ficou como NEEDS CLARIFICATION.
     | Reduções simultâneas do total de um lote com reservado + vendido = 30, para valores ≥ 30 e para 29 | qualquer | 200 para cada valor ≥ 30; 422 `INVALID_LOT_QUANTITY` com `BELOW_COMMITTED` para 29 | total igual a um dos valores ≥ 30; `reserved + sold ≤ total_quantity` |
     | Encerrar um evento `PUBLISHED` durante a criação de um lote | criar → encerrar | 201 e 200 | `CLOSED`, com o lote novo |
     | | encerrar → criar | 200 e 422 `LOTS_FROZEN` | `CLOSED`, sem o lote novo |
+    | Encerrar um evento `PUBLISHED` durante a alteração de um lote | alterar → encerrar | 200 e 200 | `CLOSED`, com o lote alterado |
+    | | encerrar → alterar | 200 e 422 `LOTS_FROZEN` | `CLOSED`, com o lote como estava |
+    | Encerrar um evento `PUBLISHED` durante a remoção de um lote sem reserva nem venda | remover → encerrar | 204 e 200 | `CLOSED`, sem o lote |
+    | | encerrar → remover | 200 e 422 `LOTS_FROZEN` | `CLOSED`, com o lote |
     | Rascunho com início às 21h e lote com fim às 20h: mudar o início para 19h e o fim para 18h ao mesmo tempo | início → janela | 422 `EVENT_START_CONFLICTS_WITH_LOTS` e 200 | início 21h, fim 18h |
     | | janela → início | 200 e 200 | início 19h, fim 18h |
 
     Em nenhum caso o estado final tem evento excluído publicado, transição aplicada duas vezes,
     fim de janela depois do início do evento ou disponível negativo.
+  - Aplicar as migrations versionadas, e não o schema, faz os testes exercitarem o mesmo SQL
+    revisado que roda no compose. Um `schema.ts` alterado sem migration gerada aparece aqui.
   - O Testcontainers torna `npm run test:integration` autossuficiente, local e no CI. Ele é
     ferramenta de teste: não é componente de infraestrutura do sistema nem define a forma do
     código, então não entra no Complexity Tracking.
@@ -485,10 +573,13 @@ Nenhum item do Technical Context ficou como NEEDS CLARIFICATION.
 
 - **Decisão**: usar `no-restricted-imports` do ESLint, com overrides por pasta.
   - **`src/domain/**`** não importa:
-    - `@nestjs/*`, `kysely`, `pg`, `amqplib`, `amqp-connection-manager`, `class-validator`,
-      `class-transformer`, `nestjs-pino`, `pino`;
+    - `@nestjs/*`, `drizzle-orm`, `drizzle-kit`, `pg`, `amqplib`, `amqp-connection-manager`,
+      `class-validator`, `class-transformer`, `nestjs-pino`, `pino`;
     - nada de `application/` ou `infrastructure/`.
   - **`src/application/**`** não importa os mesmos pacotes nem nada de `infrastructure/`.
+  - **Subcaminhos.** O Drizzle é importado por subcaminho (`drizzle-orm/pg-core`,
+    `drizzle-orm/node-postgres`), e a opção `paths` só casa o nome exato. Por isso os pacotes
+    entram em `patterns` (`drizzle-orm`, `drizzle-orm/*`), como `@nestjs/*`.
   - **`no-restricted-globals`** proíbe `Event` em todo o código (R3).
 
   O lint roda no CI.
@@ -500,21 +591,31 @@ Nenhum item do Technical Context ficou como NEEDS CLARIFICATION.
 
 ## R19. Integração contínua
 
-- **Decisão**: um workflow `.github/workflows/ci.yml`, disparado em `pull_request` para `main` e
-  em `push` na `main`, roda em `ubuntu-24.04` com dois jobs.
+- **Decisão**: um workflow `.github/workflows/ci.yml`, disparado em todo `pull_request`, sem
+  filtro de branch de destino, e em `push` na `main`, roda em `ubuntu-24.04` com dois jobs.
   1. **`catalog`**: `setup-node` com `node-version-file: .nvmrc`, depois `npm ci`, `npm run lint`
      (inclui a regra de dependência), `npm run typecheck` (`tsc --noEmit`), `npm run test:unit`
      e `npm run test:integration`. O Testcontainers usa o Docker do runner.
-  2. **`compose-smoke`**: `docker compose up -d --wait`, verificação de `/health/ready` e
-     `docker compose down -v`. Prova RNF-13 e SC-006 a partir do repositório limpo.
+  2. **`compose-smoke`**, em quatro passos:
+     - `docker compose up -d --wait`;
+     - verificação de `/health/ready`;
+     - a verificação de configuração inválida do [quickstart.md](quickstart.md), passo 6, que
+       confere, só no stdout, a linha JSON que nomeia a variável sem mostrar o valor;
+     - `docker compose down -v`.
+
+     Prova RNF-12, RNF-13 e SC-006 a partir do repositório limpo.
 
   Para que falha no CI bloqueie a integração (US6 cenário 7), a regra de proteção da `main` no
   GitHub exige os dois jobs. É uma configuração do repositório no GitHub, feita uma vez e
   registrada no [quickstart.md](quickstart.md).
 - **Racional**: atende FR-034, RNF-15 e a exigência do Princípio VII de rodar lint, tipos e
-  testes em todo PR. O e2e entra no 003.
-- **Alternativas consideradas**: job único com tudo em sequência. Esconde qual garantia falhou e
-  impede rodar o smoke do compose em paralelo.
+  testes em todo PR. Sem filtro de branch, um PR para outra branch, como um PR empilhado, também
+  roda o CI. O e2e entra no 003.
+- **Alternativas consideradas**:
+  - Job único com tudo em sequência: esconde qual garantia falhou e impede rodar o smoke do
+    compose em paralelo.
+  - Disparar só em PR para `main`: deixaria sem CI os PRs para outras branches, contra o
+    Princípio VII.
 
 ## R20. Containers e compose
 
@@ -522,7 +623,8 @@ Nenhum item do Technical Context ficou como NEEDS CLARIFICATION.
   - **Imagem do `catalog`.** `Dockerfile` multi-stage em `services/catalog/`:
     - estágio `deps`: `npm ci`;
     - estágio `build`: `nest build`;
-    - estágio `runtime`: `npm ci --omit=dev` e o `dist/`, rodando como usuário `node`, não root.
+    - estágio `runtime`: `npm ci --omit=dev`, o `dist/` e a pasta `drizzle/` com as migrations
+      SQL, que o `catalog-migrate` lê do disco (R5), rodando como usuário `node`, não root.
   - **`compose.yaml` na raiz**, com quatro serviços:
 
     | Serviço | Imagem | Detalhes |

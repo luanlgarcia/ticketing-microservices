@@ -205,11 +205,14 @@ docker compose logs catalog | grep -c "$API_KEY"
 **Configuração inválida** (US6-3, RNF-12):
 
 ```bash
-docker compose run --rm -e ORGANIZER_API_KEY=curta-demais catalog
+docker compose run --rm --no-deps -T -e ORGANIZER_API_KEY=curta-demais catalog 2>/dev/null
 ```
 
-**Esperado**: o processo termina com erro numa linha JSON que nomeia `ORGANIZER_API_KEY` e o
-motivo, sem mostrar `curta-demais`.
+**Esperado**: o processo termina com erro numa linha JSON, na saída padrão, que nomeia
+`ORGANIZER_API_KEY` e o motivo, sem mostrar `curta-demais`. O `--no-deps` evita subir banco e
+broker, que não são necessários para a validação da configuração. O `-T` dispensa o terminal
+interativo, que juntaria stderr e stdout, e o `2>/dev/null` descarta o stderr, então a linha
+que aparece veio da saída padrão. O `compose-smoke` do CI faz a mesma verificação.
 
 ## 7. Suíte de testes (SC-002, SC-003, SC-005, SC-008, RNF-14)
 
@@ -228,7 +231,8 @@ npm run test:integration
 **Esperado**: tudo passa.
 
 - **Lint** inclui a regra de dependência entre camadas (Princípio VI). Um import de `@nestjs/*`,
-  `kysely` ou `pg` em `src/domain/` ou `src/application/` falha o lint.
+  `drizzle-orm` (inclusive subcaminhos como `drizzle-orm/pg-core`) ou `pg` em `src/domain/` ou
+  `src/application/` falha o lint.
 - **Unitários** citam RN-01 a RN-08 no nome. Um filtro por ID encontra o teste de cada regra, por
   exemplo `npm run test:unit -- -t "RN-08"`.
 - **Integração** cobre:
@@ -242,10 +246,12 @@ npm run test:integration
 
 ## 8. Integração contínua (US6-7, RNF-15)
 
-Abra um PR para `main`.
+Abra um PR, para `main` ou para qualquer outra branch.
 
-**Esperado**: o workflow `ci` roda os jobs `catalog` (lint, typecheck, unitários e integração) e
-`compose-smoke` (`docker compose up --wait` mais a prontidão).
+**Esperado**: o workflow `ci` roda dois jobs:
+
+- `catalog`: lint, typecheck, unitários e integração;
+- `compose-smoke`: `docker compose up --wait`, a prontidão e a configuração inválida do passo 6.
 
 **Configuração única do repositório no GitHub**, para que uma falha bloqueie o merge:
 **Settings → Branches → Branch protection rule** em `main`, com "Require status checks to pass"

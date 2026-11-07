@@ -16,7 +16,8 @@ Abordagem técnica:
 
 - **Serviço.** NestJS 11 sobre Node.js 24, em Clean Architecture. Um agregado `Event` com seus
   `Lot` concentra as regras.
-- **Banco.** PostgreSQL 18 exclusivo do serviço, acessado com Kysely.
+- **Banco.** PostgreSQL 18 exclusivo do serviço, acessado com Drizzle. As migrations são SQL
+  gerado pelo drizzle-kit, versionado e revisado antes do commit.
 - **Concorrência.** Lock pessimista na linha do evento serializa os comandos do organizador.
   Constraints `CHECK` tornam a invariante do estoque impossível de violar em qualquer commit.
 - **Valores derivados.** Disponível, "à venda" e o rótulo de esgotamento são calculados por
@@ -38,8 +39,8 @@ em `.nvmrc`, `engines` e imagem base).
 **Primary Dependencies**:
 
 - NestJS 11 (adaptador Express).
-- `kysely` + `pg` para acesso a dados e migrations
-  ([ADR-0001](../../docs/adr/0001-acesso-a-dados-com-kysely.md)).
+- `drizzle-orm` + `pg` para acesso a dados e para aplicar as migrations, e `drizzle-kit`
+  (desenvolvimento) para gerá-las ([ADR-0001](../../docs/adr/0001-acesso-a-dados-com-drizzle.md)).
 - `amqplib` + `amqp-connection-manager` para a conexão com o broker
   ([ADR-0002](../../docs/adr/0002-cliente-rabbitmq.md)).
 - `@nestjs/config` + `class-validator`/`class-transformer`.
@@ -98,7 +99,7 @@ Avaliação inicial, antes da pesquisa, contra a constituição v1.0.0:
 | V. Rastreabilidade | Correlation id na entrada e no header da resposta; logs JSON com campos mínimos; API key fora do log. | **PASSA**: R15. |
 | VI. Clean Architecture | Domínio, casos de uso e infraestrutura; NestJS só na composição e nos adaptadores; regra checada no CI. | **PASSA**: R7 e R18. |
 | VII. Teste como critério de pronto | Unitário por regra com ID; integração contra infraestrutura real; CI com lint, tipos e testes. | **PASSA**: R17 e R19. O e2e não se aplica até o 003. |
-| VIII. Escopo travado | Só requisitos do bloco 001; complexidade nova com ADR. | **PASSA com registro**: Kysely e o cliente RabbitMQ são complexidade nova, com ADR (ver Complexity Tracking). |
+| VIII. Escopo travado | Só requisitos do bloco 001; complexidade nova com ADR. | **PASSA com registro**: Drizzle e o cliente RabbitMQ são complexidade nova, com ADR (ver Complexity Tracking). |
 | IX. Reprodutibilidade | `docker compose up` sem passo manual; health checks; config só por env, validada; versões fixas. | **PASSA**: R5, R10, R11, R20. Ver nota sobre o escopo do compose. |
 | Restrições técnicas | Node LTS fixo, TS strict, NestJS, PostgreSQL, RabbitMQ, OpenAPI, GitHub Actions; código em inglês com mapeamento no plan; docs em pt-BR; ADR no formato Nygard. | **PASSA**: R1, mapeamento abaixo, ADRs 0001 a 0003. |
 | Fluxo de desenvolvimento | Uma feature por branch; specify → clarify → plan → tasks → analyze. | **PASSA com ressalva**: specify e clarify feitos, mas o repositório ainda está na `main`. A branch `001-event-catalog` precisa ser criada antes do primeiro commit. |
@@ -156,11 +157,12 @@ specs/001-event-catalog/
 │   ├── README.md                    # operações e catálogo de erros
 │   └── catalog-http.openapi.yaml    # contrato HTTP de referência
 ├── checklists/
-│   └── requirements.md
+│   ├── requirements.md
+│   └── review.md
 └── tasks.md             # Phase 2 (/speckit-tasks; não criado por este comando)
 
 docs/adr/
-├── 0001-acesso-a-dados-com-kysely.md
+├── 0001-acesso-a-dados-com-drizzle.md
 ├── 0002-cliente-rabbitmq.md
 └── 0003-concorrencia-nas-escritas-do-catalogo.md
 ```
@@ -173,30 +175,34 @@ compose.yaml                        # rabbitmq, catalog-db, catalog-migrate, cat
 .github/workflows/ci.yml            # jobs catalog e compose-smoke
 
 services/catalog/
-├── Dockerfile                      # multi-stage, runtime como usuário node
+├── Dockerfile                      # multi-stage, runtime como usuário node, com drizzle/
 ├── .dockerignore
 ├── package.json / package-lock.json
 ├── tsconfig.json / tsconfig.build.json / nest-cli.json
 ├── eslint.config.mjs               # inclui a regra de dependência entre camadas (R18)
 ├── jest.config.ts                  # projetos unit e integration
+├── drizzle.config.ts               # drizzle-kit: schema.ts → drizzle/, sem credencial
+├── drizzle/                        # migrations SQL geradas, revisadas e versionadas (R5)
+│   ├── 0000_create_catalog_schema.sql
+│   └── meta/                       # journal e snapshots do drizzle-kit
 ├── src/
 │   ├── main.ts                     # bootstrap (infraestrutura)
 │   ├── domain/                     # sem framework, ORM, driver ou broker
 │   │   ├── shared/
 │   │   │   └── domain-error.ts
-│   │   └── event/
-│   │       ├── event.ts            # agregado: RN-01, RN-02, RN-03, RN-05 (início), FR-015
-│   │       ├── event-status.ts
-│   │       ├── lot.ts              # RN-04, RN-05 (janela), RN-06
-│   │       ├── lot-availability.ts # available, onSale, outOfStock: RN-07, RN-08, FR-019
-│   │       └── errors.ts           # códigos de erro de domínio
+│   │   ├── event/
+│   │   │   ├── event.ts            # agregado: RN-01, RN-02, RN-03, RN-05 (início), FR-015
+│   │   │   ├── event-status.ts
+│   │   │   ├── lot.ts              # RN-04, RN-05 (janela), RN-06
+│   │   │   ├── lot-availability.ts # available, onSale, outOfStock: RN-07, RN-08, FR-019
+│   │   │   └── errors.ts           # códigos de erro de domínio
+│   │   └── ports/                  # portas que a infraestrutura implementa (Princípio VI)
+│   │       ├── clock.ts
+│   │       ├── id-generator.ts
+│   │       ├── unit-of-work.ts
+│   │       ├── event-repository.ts
+│   │       └── catalog-read-repository.ts
 │   ├── application/                # casos de uso puros, sem @nestjs
-│   │   ├── ports/
-│   │   │   ├── clock.ts
-│   │   │   ├── id-generator.ts
-│   │   │   ├── unit-of-work.ts
-│   │   │   ├── event-repository.ts
-│   │   │   └── catalog-read-repository.ts
 │   │   ├── commands/
 │   │   │   ├── create-event.ts     # RF-01
 │   │   │   ├── update-event.ts     # RF-02
@@ -215,12 +221,11 @@ services/catalog/
 │       ├── app.module.ts           # composição: instancia casos de uso com useFactory
 │       ├── config/                 # classe de env validada (RNF-12)
 │       ├── database/
-│       │   ├── schema.ts           # tipos das tabelas para o Kysely
-│       │   ├── migrations/         # index.ts + 0001-create-catalog-schema.ts
-│       │   ├── migrate.ts          # entrypoint do catalog-migrate
-│       │   ├── kysely-unit-of-work.ts
-│       │   ├── kysely-event-repository.ts      # FOR UPDATE, sync de lotes
-│       │   └── kysely-catalog-read-repository.ts
+│       │   ├── schema.ts           # pgTable, índices e CHECK; fonte dos tipos e das migrations
+│       │   ├── migrate.ts          # aplica drizzle/ com advisory lock; catalog-migrate e testes
+│       │   ├── drizzle-unit-of-work.ts
+│       │   ├── drizzle-event-repository.ts     # FOR UPDATE, sync de lotes, DELETE com guarda
+│       │   └── drizzle-catalog-read-repository.ts
 │       ├── messaging/
 │       │   └── rabbitmq-connection.ts          # conexão para a prontidão (001)
 │       ├── health/                 # /health/live, /health/ready (Terminus)
@@ -276,7 +281,7 @@ Reavaliação depois da Phase 1, com os artefatos gerados:
 | III | Sem mensagens no 001. `UnitOfWork` desenhado para receber o outbox no 002 (R7). | **N/A** |
 | IV | `CHECK (reserved + sold <= total_quantity)` e demais invariantes na tabela `lots`. Lock evento → lotes. Testes concorrentes listados em R17 e no ADR-0003. | **PASSA** |
 | V | Header `X-Correlation-Id` em todas as respostas do contrato. Logs com `time`, `level`, `service`, `msg` e `correlationId`. Teste de ausência da API key (quickstart passo 6). | **PASSA** |
-| VI | Árvore de código com domínio sem dependências externas, casos de uso sem `@nestjs` e regra de import no lint (R18). | **PASSA** |
+| VI | Árvore de código com domínio sem dependências externas, portas definidas no domínio (`src/domain/ports/`) e implementadas pela infraestrutura, casos de uso sem `@nestjs` e regra de import no lint (R7, R18). | **PASSA** |
 | VII | Testes unitários citando RN-01 a RN-08; integração via Testcontainers; CI com lint, typecheck, unitários e integração (R19). | **PASSA** |
 | VIII | O contrato cobre só RF-01 a RF-09. Visão pública sem campos além de RF-08. Complexidade nova registrada abaixo, com ADR. | **PASSA com registro** |
 | IX | `catalog-migrate` + `depends_on` por health check; env obrigatório e validado (R11); tags fixas (R1); valores de dev no compose. | **PASSA** |
@@ -308,13 +313,65 @@ a constituição v1.0.0, e o resultado continua **nenhuma violação**. Pontos r
 - **IX**: o `catalog-migrate` valida `LOG_LEVEL`, e a chave real entra por variável, sem editar
   arquivo versionado (R11).
 
+### Troca da biblioteca de acesso a dados (2026-11-06)
+
+O acesso a dados passou de Kysely para Drizzle, com o
+[ADR-0001](../../docs/adr/0001-acesso-a-dados-com-drizzle.md) reescrito e ainda **Proposto**.
+Mudaram research (R4, R5, R17, R18 e R20), este plan, data-model e quickstart. O ADR-0003 não
+mudou. O Constitution Check continua sem violação:
+
+- **VI**: o `schema.ts` do Drizzle é modelo de persistência e fica na infraestrutura. As entidades
+  continuam sem decorators, e a regra de import barra `drizzle-orm` e `drizzle-kit` no domínio e
+  nos casos de uso (R18).
+- **VIII**: a biblioteca nova continua registrada com ADR (Complexity Tracking).
+- **IX**: o `catalog-migrate` continua aplicando as migrations no `docker compose up`, agora a
+  partir de SQL gerado pelo drizzle-kit, versionado e revisado (R5).
+
+### Correções do `/speckit-analyze` (2026-11-07)
+
+O analyze apontou um conflito CRITICAL com o Princípio VII. O CI só disparava em PR para `main`,
+e a constituição e o RNF-15 pedem CI em todo PR. FR-034, o cenário 7 da US6, R19 e T082 passaram
+a disparar em todo `pull_request`, sem filtro de branch, e em `push` na `main`.
+
+Ajustes menores, sem mudança de decisão:
+
+- **V**: todo log, inclusive a falha de configuração e o `catalog-migrate`, vai para stdout
+  (R11, R15). O `compose-smoke` confere isso.
+- **VII**: há testes para a saída do `catalog-migrate` e para a subida com o banco inacessível.
+  O teste do OpenAPI agora compara também parâmetros e corpos (R16, R17).
+- **VIII**: as tarefas de fundação passaram a citar os requisitos que atendem.
+- O filtro "público só vê `PUBLISHED`" ficou registrado como contrato da porta de leitura (R7).
+- `INVALID_LOT_QUANTITY` tem um único motivo por recusa (data-model, contrato).
+
+O Constitution Check continua **sem violação**.
+
+### Segunda rodada do `/speckit-analyze` (2026-11-07)
+
+O analyze apontou um conflito CRITICAL com o Princípio VI. A constituição diz que a
+infraestrutura implementa as portas definidas pelo domínio, e o design punha as cinco portas em
+`src/application/ports/`. Elas passaram para `src/domain/ports/` (R7, T014 a T016). São
+interfaces sem dependência externa, então a regra de import (R18) não muda: o domínio continua
+sem importar nada de fora, e os casos de uso importam as portas do domínio.
+
+Ajustes menores, sem mudança de decisão:
+
+- O `reason` de cada código de erro passou de tasks.md para
+  [contracts/README.md](contracts/README.md), e T040 confere o corpo de cada erro contra ele.
+- **IV**: os testes de concorrência cobrem encerrar durante a criação, a alteração e a remoção
+  de lote (R17, ADR-0003, T086).
+- **IX**: T076 confere que o `.nvmrc`, o `engines` e todo `FROM` do Dockerfile usam a mesma
+  versão do Node.
+- O quickstart, passo 6, usa `-T`, como o `compose-smoke`.
+
+O Constitution Check continua **sem violação**.
+
 ## Complexity Tracking
 
 Complexidade nova, no sentido do Princípio VIII: bibliotecas que definem a forma do código.
 
 | Complexidade nova | Por que é necessária | Alternativa mais simples descartada porque |
 |---|---|---|
-| Kysely (query builder e migrations), [ADR-0001](../../docs/adr/0001-acesso-a-dados-com-kysely.md) | SQL explícito e tipado para `FOR UPDATE`, `CHECK` e, no 002, `UPDATE` condicional e outbox na mesma transação. Também resolve as migrations exigidas por RNF-13. | `pg` puro não tipa as consultas. ORMs (TypeORM, Prisma) põem decorators nas entidades ou dificultam o `UPDATE` condicional entre colunas. |
+| Drizzle (`drizzle-orm` para acesso a dados e para aplicar migrations, `drizzle-kit` para gerá-las), [ADR-0001](../../docs/adr/0001-acesso-a-dados-com-drizzle.md) | SQL explícito e tipado para `FOR UPDATE`, `CHECK` e, no 002, `UPDATE` condicional e outbox na mesma transação. Os tipos derivam do schema, que também gera as migrations SQL exigidas por RNF-13. | `pg` puro não tipa as consultas. ORMs (TypeORM, Prisma) põem decorators nas entidades ou dificultam o `UPDATE` condicional entre colunas. |
 | `amqplib` + `amqp-connection-manager`, [ADR-0002](../../docs/adr/0002-cliente-rabbitmq.md) | A prontidão precisa conferir o broker já no 001 (FR-029, RNF-08) e voltar a OK quando ele reconecta. No 002, controle de ack, DLQ e topologia (Princípio III). | `amqplib` sozinho exige laço de reconexão próprio. O transporte do `@nestjs/microservices` traz request/reply, proibido pelo Princípio II, e limita ack e DLQ. |
 
 Não entra nenhum componente de infraestrutura além de PostgreSQL e RabbitMQ, nenhum serviço além
