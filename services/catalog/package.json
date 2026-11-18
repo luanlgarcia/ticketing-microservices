@@ -1,0 +1,59 @@
+{
+  "name": "catalog",
+  "private": true,
+  "engines": {
+    "node": "24.20.0"
+  },
+  "scripts": {
+    "build": "nest build",
+    "start": "node dist/main.js",
+    "migrate": "node dist/infrastructure/database/migrate.js",
+    "db:generate": "drizzle-kit generate",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test:unit": "jest --selectProjects unit",
+    "test:integration": "jest --selectProjects integration --runInBand"
+  },
+  "dependencies": {
+    "@nestjs/common": "11.2.11",
+    "@nestjs/config": "4.0.4",
+    "@nestjs/core": "11.2.11",
+    "@nestjs/platform-express": "11.2.11",
+    "@nestjs/swagger": "11.4.8",
+    "@nestjs/terminus": "11.1.1",
+    "amqp-connection-manager": "5.0.1",
+    "amqplib": "2.4.0",
+    "class-transformer": "0.5.1",
+    "class-validator": "0.15.1",
+    "drizzle-orm": "0.45.4",
+    "express": "5.3.0",
+    "nestjs-pino": "5.3.2",
+    "pg": "8.23.1",
+    "pino": "10.4.0",
+    "pino-http": "11.0.0",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@nestjs/cli": "11.0.24",
+    "@nestjs/testing": "11.2.11",
+    "@testcontainers/postgresql": "12.2.1",
+    "@testcontainers/rabbitmq": "12.2.1",
+    "@types/amqplib": "0.10.8",
+    "@types/express": "5.0.6",
+    "@types/jest": "30.0.0",
+    "@types/node": "24.19.2",
+    "@types/pg": "8.23.1",
+    "@types/supertest": "7.2.1",
+    "drizzle-kit": "0.31.11",
+    "eslint": "10.15.0",
+    "jest": "30.5.2",
+    "supertest": "7.3.2",
+    "testcontainers": "12.2.1",
+    "ts-jest": "29.4.15",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.73.0",
+    "yaml": "2.9.1"
+  }
+}
