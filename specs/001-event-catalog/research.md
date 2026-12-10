@@ -507,8 +507,9 @@ Nenhum item do Technical Context ficou como NEEDS CLARIFICATION.
 - **Decisão**:
   - **Ferramentas.** Jest com `ts-jest`, o padrão do NestJS, e `supertest` para HTTP.
   - **Testes unitários** (`test/unit/`): domínio e casos de uso, sem banco nem broker, com relógio
-    fixo. Toda regra de RN-01 a RN-08 tem pelo menos um teste cujo nome cita o ID (FR-033,
-    SC-008).
+    fixo. Toda regra de RN-01 a RN-08 tem pelo menos um teste (FR-033). O nome do teste descreve
+    o comportamento, em inglês, sem citar o ID; qual teste prova cada requisito fica em
+    `traceability.md` (SC-008).
   - **Testes de integração** (`test/integration/`): rodam contra PostgreSQL e RabbitMQ reais,
     iniciados por Testcontainers com as mesmas imagens do compose. O schema do banco de teste é
     criado pela mesma função de `migrate.ts` que o `catalog-migrate` usa, aplicando as migrations

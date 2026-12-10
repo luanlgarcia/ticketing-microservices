@@ -233,8 +233,8 @@ npm run test:integration
 - **Lint** inclui a regra de dependência entre camadas (Princípio VI). Um import de `@nestjs/*`,
   `drizzle-orm` (inclusive subcaminhos como `drizzle-orm/pg-core`) ou `pg` em `src/domain/` ou
   `src/application/` falha o lint.
-- **Unitários** citam RN-01 a RN-08 no nome. Um filtro por ID encontra o teste de cada regra, por
-  exemplo `npm run test:unit -- -t "RN-08"`.
+- **Unitários** provam RN-01 a RN-08. O `traceability.md` (T096) diz qual teste prova cada regra,
+  e um filtro pelo nome roda só ele, por exemplo `npm run test:unit -- -t "Lot on sale"`.
 - **Integração** cobre:
   - lotes preparados com reservado e vendido diferentes de zero (`SOLD_OUT`,
     `TEMPORARILY_UNAVAILABLE`, `BELOW_COMMITTED`, `LOT_NOT_REMOVABLE`, encerramento com reserva);

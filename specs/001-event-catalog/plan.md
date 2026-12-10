@@ -98,7 +98,7 @@ Avaliação inicial, antes da pesquisa, contra a constituição v1.0.0:
 | IV. Integridade do estoque | Invariantes atômicas no banco; técnica em ADR; teste concorrente real. | **PASSA**: `CHECK` + lock por evento ([ADR-0003](../../docs/adr/0003-concorrencia-nas-escritas-do-catalogo.md)), com testes concorrentes contra PostgreSQL real (R17). |
 | V. Rastreabilidade | Correlation id na entrada e no header da resposta; logs JSON com campos mínimos; API key fora do log. | **PASSA**: R15. |
 | VI. Clean Architecture | Domínio, casos de uso e infraestrutura; NestJS só na composição e nos adaptadores; regra checada no CI. | **PASSA**: R7 e R18. |
-| VII. Teste como critério de pronto | Unitário por regra com ID; integração contra infraestrutura real; CI com lint, tipos e testes. | **PASSA**: R17 e R19. O e2e não se aplica até o 003. |
+| VII. Teste como critério de pronto | Unitário por regra; integração contra infraestrutura real; CI com lint, tipos e testes. | **PASSA**: R17 e R19. O e2e não se aplica até o 003. |
 | VIII. Escopo travado | Só requisitos do bloco 001; complexidade nova com ADR. | **PASSA com registro**: Drizzle e o cliente RabbitMQ são complexidade nova, com ADR (ver Complexity Tracking). |
 | IX. Reprodutibilidade | `docker compose up` sem passo manual; health checks; config só por env, validada; versões fixas. | **PASSA**: R5, R10, R11, R20. Ver nota sobre o escopo do compose. |
 | Restrições técnicas | Node LTS fixo, TS strict, NestJS, PostgreSQL, RabbitMQ, OpenAPI, GitHub Actions; código em inglês com mapeamento no plan; docs em pt-BR; ADR no formato Nygard. | **PASSA**: R1, mapeamento abaixo, ADRs 0001 a 0003. |
@@ -153,6 +153,7 @@ specs/001-event-catalog/
 ├── research.md          # decisões R1–R20 (Phase 0)
 ├── data-model.md        # agregado, invariantes, tabelas (Phase 1)
 ├── quickstart.md        # roteiro de validação ponta a ponta (Phase 1)
+├── traceability.md      # qual teste prova cada requisito (criado na T096)
 ├── contracts/
 │   ├── README.md                    # operações e catálogo de erros
 │   └── catalog-http.openapi.yaml    # contrato HTTP de referência
@@ -243,7 +244,7 @@ services/catalog/
 │           ├── system-clock.ts
 │           └── uuid-id-generator.ts
 └── test/
-    ├── unit/                       # domínio e casos de uso; nomes citam RN-xx
+    ├── unit/                       # domínio e casos de uso
     │   ├── domain/
     │   └── application/
     ├── integration/                # PostgreSQL e RabbitMQ reais (Testcontainers)
@@ -282,7 +283,7 @@ Reavaliação depois da Phase 1, com os artefatos gerados:
 | IV | `CHECK (reserved + sold <= total_quantity)` e demais invariantes na tabela `lots`. Lock evento → lotes. Testes concorrentes listados em R17 e no ADR-0003. | **PASSA** |
 | V | Header `X-Correlation-Id` em todas as respostas do contrato. Logs com `time`, `level`, `service`, `msg` e `correlationId`. Teste de ausência da API key (quickstart passo 6). | **PASSA** |
 | VI | Árvore de código com domínio sem dependências externas, portas definidas no domínio (`src/domain/ports/`) e implementadas pela infraestrutura, casos de uso sem `@nestjs` e regra de import no lint (R7, R18). | **PASSA** |
-| VII | Testes unitários citando RN-01 a RN-08; integração via Testcontainers; CI com lint, typecheck, unitários e integração (R19). | **PASSA** |
+| VII | Testes unitários para RN-01 a RN-08; integração via Testcontainers; CI com lint, typecheck, unitários e integração (R19). | **PASSA** |
 | VIII | O contrato cobre só RF-01 a RF-09. Visão pública sem campos além de RF-08. Complexidade nova registrada abaixo, com ADR. | **PASSA com registro** |
 | IX | `catalog-migrate` + `depends_on` por health check; env obrigatório e validado (R11); tags fixas (R1); valores de dev no compose. | **PASSA** |
 | Restrições técnicas | Nomes em inglês com mapeamento acima; artefatos em pt-BR; ADRs no formato Nygard. | **PASSA** |
@@ -364,6 +365,15 @@ Ajustes menores, sem mudança de decisão:
 - O quickstart, passo 6, usa `-T`, como o `compose-smoke`.
 
 O Constitution Check continua **sem violação**.
+
+### Emenda 2.0.0 da constituição (2026-12-10)
+
+A constituição passou a proibir IDs da spec no código: o nome do teste descreve o comportamento,
+em inglês, e o comentário explica o próprio código (Princípios VII e VIII). Mudaram FR-033,
+SC-008, R17, tasks.md e quickstart. A T096 deixou de ser um teste que procura IDs nos títulos e
+passou a criar o `traceability.md`, que diz qual teste prova cada requisito.
+
+O Constitution Check contra a v2.0.0 continua **sem violação**.
 
 ## Complexity Tracking
 

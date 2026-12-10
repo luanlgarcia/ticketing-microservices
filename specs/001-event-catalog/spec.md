@@ -444,10 +444,10 @@ RNF-15.
 - **FR-032** (RNF-13): Um único comando, a partir de um clone limpo, DEVE subir o catálogo, seu
   armazenamento e o broker de mensagens, com o esquema de dados aplicado, sem passo manual. O
   serviço só conta como no ar quando a verificação de prontidão responde OK.
-- **FR-033** (RNF-14): Toda regra de RN-01 a RN-08 DEVE ter teste unitário que cita o ID da regra.
-  Os testes de integração rodam contra a mesma infraestrutura de armazenamento usada pelo
-  serviço, não contra substitutos em memória. O teste e2e do fluxo de compra não se aplica a esta
-  feature (entra no 003).
+- **FR-033** (RNF-14): Toda regra de RN-01 a RN-08 DEVE ter teste unitário, e a documentação da
+  feature DEVE dizer qual teste prova cada regra. Os testes de integração rodam contra a mesma
+  infraestrutura de armazenamento usada pelo serviço, não contra substitutos em memória. O teste
+  e2e do fluxo de compra não se aplica a esta feature (entra no 003).
 - **FR-034** (RNF-15): A integração contínua DEVE rodar lint, verificação de tipos e os testes em
   toda proposta de mudança, qualquer que seja a branch de destino, e em todo push na branch
   principal.
@@ -519,8 +519,8 @@ e2e do RNF-14 (bloco 003); RNF-16 e RNF-17 (bloco 004).
   devolvido retorna todas as linhas daquela requisição e nenhuma de outra; a credencial do
   organizador não aparece em nenhuma linha de log.
 - **SC-008**: 100% dos requisitos RF-01 a RF-09 e RN-01 a RN-08 têm pelo menos um teste
-  automatizado passando que cita o ID, executado pela integração contínua em toda proposta de
-  mudança.
+  automatizado passando, indicado na documentação da feature e executado pela integração contínua
+  em toda proposta de mudança.
 
 ## Assumptions
 

@@ -11,7 +11,7 @@ description: "Lista de tarefas do bloco 001: catálogo de eventos e lotes"
 [data-model.md](data-model.md), [contracts/](contracts/README.md), [quickstart.md](quickstart.md)
 
 **Tests**: obrigatórios. FR-033 e o Princípio VII exigem teste unitário para cada regra de RN-01 a
-RN-08, citando o ID, e testes de integração contra PostgreSQL e RabbitMQ reais. Pela constituição,
+RN-08 e testes de integração contra PostgreSQL e RabbitMQ reais. Pela constituição,
 tarefa sem teste passando não está concluída. Em cada história, os testes vêm antes da
 implementação e precisam falhar antes dela.
 
@@ -32,7 +32,9 @@ ser implementada e testada de forma independente.
 - Os códigos de erro e o corpo `{ code, message, details? }` estão em
   [contracts/README.md](contracts/README.md). As operações e os schemas estão em
   [contracts/catalog-http.openapi.yaml](contracts/catalog-http.openapi.yaml).
-- Os nomes de teste citam o ID do requisito ou da regra que provam (RF-xx, RN-xx, FR-xxx).
+- Os nomes de teste descrevem o comportamento, em inglês (`should ...`). Nem eles nem os
+  comentários do código citam IDs (Princípio VII): o requisito que cada teste prova está na
+  própria tarefa e, no fim, em traceability.md (T096).
 
 ---
 
@@ -62,7 +64,7 @@ repositórios, pipeline HTTP comum e suporte de teste. Todas as histórias usam 
 - [X] T008 [P] Criar services/catalog/src/domain/shared/domain-error.ts com a classe abstrata `DomainError` (`code: string`, `details: ErrorDetail[]`) e o tipo `ErrorDetail` (`reason`, `field?`, `currentStatus?`, `lotIds?`, `committed?`), espelhando `ErrorDetail` do contrato, sem import externo (FR-024, SC-002)
 - [x] T009 [P] Criar services/catalog/src/domain/event/event-status.ts com `EventStatus` = `'DRAFT' | 'PUBLISHED' | 'CLOSED'` e a lista dos três valores (RN-01; mapeamento de termos em plan.md)
 - [x] T010 Criar services/catalog/src/domain/event/errors.ts com uma subclasse de `DomainError` por código de contracts/README.md, exceto `VALIDATION_ERROR`, `UNAUTHENTICATED` e `INTERNAL_ERROR`, que são da borda: `EventNotFoundError` e `LotNotFoundError` sem detalhe; `InvalidStatusTransitionError`, `EventNotDeletableError` e `LotsFrozenError` com `{ reason: 'STATUS_NOT_ALLOWED', currentStatus }`; `EventNotPublishableError` com `NO_LOTS` e/ou `START_NOT_IN_FUTURE`; `EventFieldNotEditableError` com `{ reason: 'NOT_EDITABLE', field }` por campo recusado; `EventStartConflictsWithLotsError` com `{ reason: 'LOT_WINDOW_ENDS_AFTER_START', lotIds }` (ids em ordem crescente); `InvalidLotPriceError` com `{ reason: 'NOT_POSITIVE_INTEGER', field: 'priceCents' }`; `InvalidSalesWindowError` com `START_NOT_BEFORE_END` e/ou `END_AFTER_EVENT_START`; `InvalidLotQuantityError` com um único detalhe, `NOT_POSITIVE_INTEGER` ou `BELOW_COMMITTED` (+ `committed`), com `field: 'totalQuantity'`; `LotNotRemovableError` sem detalhe (FR-024, SC-002; RN-01 a RN-06, FR-015)
-- [x] T011 [P] Escrever services/catalog/test/unit/domain/lot-availability.spec.ts, falhando antes de T012, com nomes citando RN-07 e RN-08: a tabela de exemplos de data-model.md, seção "Valores derivados" (100/0/0 → 100 e `null`; 100/10/25 → 65 e `null`; 100/0/100 → 0 e `SOLD_OUT`; 100/10/90 → 0 e `TEMPORARILY_UNAVAILABLE`; 30/30/0 → 0 e `TEMPORARILY_UNAVAILABLE`); `onSale` verdadeiro só com `status = PUBLISHED`, `salesStartsAt ≤ now < salesEndsAt` e `available > 0`, cobrindo `now` igual ao início (à venda), `now` igual ao fim (não está), `DRAFT`, `CLOSED` e disponível zero; `outOfStock` independente da janela e do status (FR-019)
+- [x] T011 [P] Escrever services/catalog/test/unit/domain/lot-availability.spec.ts, falhando antes de T012, para provar RN-07 e RN-08: a tabela de exemplos de data-model.md, seção "Valores derivados" (100/0/0 → 100 e `null`; 100/10/25 → 65 e `null`; 100/0/100 → 0 e `SOLD_OUT`; 100/10/90 → 0 e `TEMPORARILY_UNAVAILABLE`; 30/30/0 → 0 e `TEMPORARILY_UNAVAILABLE`); `onSale` verdadeiro só com `status = PUBLISHED`, `salesStartsAt ≤ now < salesEndsAt` e `available > 0`, cobrindo `now` igual ao início (à venda), `now` igual ao fim (não está), `DRAFT`, `CLOSED` e disponível zero; `outOfStock` independente da janela e do status (FR-019)
 - [x] T012 Criar services/catalog/src/domain/event/lot-availability.ts com as funções puras `available(lot)`, `isOnSale(status, lot, now)` e `outOfStock(lot)`, exatamente como em data-model.md, seção "Valores derivados" (RN-07, RN-08, FR-016, FR-017, FR-019)
 - [x] T013 Criar o esqueleto do agregado em services/catalog/src/domain/event/lot.ts e services/catalog/src/domain/event/event.ts: estado com getters somente leitura (`Event`: `id`, `name`, `description`, `venue`, `startsAt`, `status`, `lots`; `Lot`: `id`, `eventId`, `name`, `priceCents`, `totalQuantity`, `reserved`, `sold`, `salesStartsAt`, `salesEndsAt`), `Event.rehydrate(props)` e `Lot.rehydrate(props)` para reconstruir a partir do banco sem revalidar, e a lista `removedLotIds` do evento, que `removeLot` preenche (US3) e o repositório consome; ainda sem comportamento de negócio (RF-01, RF-03)
 
@@ -123,7 +125,7 @@ importam do domínio.
   - A fábrica chama `configureApp`.
   - As fixtures limpam as tabelas entre testes, inserem eventos em qualquer status e lotes, e gravam `reserved` e `sold` arbitrários com `db.update(lots).set({ reserved, sold })` do Drizzle (os lotes preparados de R17).
   - Elas também leem o estado gravado, para conferir que uma recusa não alterou nada.
-- [ ] T036 [P] Escrever services/catalog/test/integration/database/migrations.spec.ts, com nomes citando os IDs, em bancos vazios criados com `CREATE DATABASE` no PostgreSQL compartilhado (R5, R17):
+- [ ] T036 [P] Escrever services/catalog/test/integration/database/migrations.spec.ts, em bancos vazios criados com `CREATE DATABASE` no PostgreSQL compartilhado (R5, R17):
   - `runMigrations` cria as colunas, tipos, nulidade, FK com `ON DELETE CASCADE`, os três índices e os sete `CHECK` com os nomes de data-model.md, conferidos em `pg_constraint` e `pg_indexes`.
   - Rodar de novo não muda nada, e a tabela de controle do migrator continua com uma linha por migration.
   - Duas execuções simultâneas terminam sem erro e aplicam cada migration uma vez (advisory lock).
@@ -170,10 +172,10 @@ de RN-02, RN-04, RN-05 e RN-06 responde 422 com o código da regra e não altera
 
 > Escrever primeiro e confirmar que falham antes da implementação.
 
-- [ ] T043 [P] [US1] Escrever services/catalog/test/unit/domain/lot-rules.spec.ts com nomes citando RN-04, RN-05 e RN-06 para `Lot.create`: preço `0`, `-1` e `150.5` → `INVALID_LOT_PRICE`; início igual ao fim ou depois dele → `START_NOT_BEFORE_END`; fim depois do início do evento → `END_AFTER_EVENT_START`; fim igual ao início do evento aceito; os dois motivos da janela juntos no mesmo erro; janela que começa no passado ou que já terminou aceita (Edge Cases); quantidade `0`, `-1` e `1.5` → `NOT_POSITIVE_INTEGER`; com mais de uma regra violada, recusa pela primeira na ordem RN-04 → RN-05 → RN-06; lote novo com `reserved = 0`, `sold = 0` e disponível igual ao total (FR-009)
-- [ ] T044 [P] [US1] Escrever services/catalog/test/unit/domain/event-create-publish.spec.ts com nomes citando RN-01, RN-02 e FR-015: `Event.create` nasce `DRAFT`, inclusive com início no passado (Assumptions); `addLot` aceita em `DRAFT` e `PUBLISHED`, aceita janelas sobrepostas e, em `CLOSED` (reidratado), recusa com `LOTS_FROZEN` antes de qualquer erro do lote; `publish(now)` sem lote → `NO_LOTS`, com `startsAt` igual ou anterior a `now` → `START_NOT_IN_FUTURE`, e os dois juntos no mesmo `EVENT_NOT_PUBLISHABLE`; publicar sem nenhum lote dentro da janela é aceito; publicar `PUBLISHED` ou `CLOSED` → `INVALID_STATUS_TRANSITION` com `currentStatus`, antes de RN-02
+- [ ] T043 [P] [US1] Escrever services/catalog/test/unit/domain/lot-rules.spec.ts para provar RN-04, RN-05 e RN-06 em `Lot.create`: preço `0`, `-1` e `150.5` → `INVALID_LOT_PRICE`; início igual ao fim ou depois dele → `START_NOT_BEFORE_END`; fim depois do início do evento → `END_AFTER_EVENT_START`; fim igual ao início do evento aceito; os dois motivos da janela juntos no mesmo erro; janela que começa no passado ou que já terminou aceita (Edge Cases); quantidade `0`, `-1` e `1.5` → `NOT_POSITIVE_INTEGER`; com mais de uma regra violada, recusa pela primeira na ordem RN-04 → RN-05 → RN-06; lote novo com `reserved = 0`, `sold = 0` e disponível igual ao total (FR-009)
+- [ ] T044 [P] [US1] Escrever services/catalog/test/unit/domain/event-create-publish.spec.ts para provar RN-01, RN-02 e FR-015: `Event.create` nasce `DRAFT`, inclusive com início no passado (Assumptions); `addLot` aceita em `DRAFT` e `PUBLISHED`, aceita janelas sobrepostas e, em `CLOSED` (reidratado), recusa com `LOTS_FROZEN` antes de qualquer erro do lote; `publish(now)` sem lote → `NO_LOTS`, com `startsAt` igual ou anterior a `now` → `START_NOT_IN_FUTURE`, e os dois juntos no mesmo `EVENT_NOT_PUBLISHABLE`; publicar sem nenhum lote dentro da janela é aceito; publicar `PUBLISHED` ou `CLOSED` → `INVALID_STATUS_TRANSITION` com `currentStatus`, antes de RN-02
 - [ ] T045 [P] [US1] Escrever services/catalog/test/unit/application/create-event.spec.ts, services/catalog/test/unit/application/create-lot.spec.ts e services/catalog/test/unit/application/publish-event.spec.ts com os fakes de T017: o id vem do `IdGenerator`; evento inexistente → `EVENT_NOT_FOUND`; `publish` usa `clock.now()`; uma recusa não grava nada (RF-01, RF-03, RF-04)
-- [ ] T046 [P] [US1] Escrever services/catalog/test/integration/http/organizer-create-publish.spec.ts com os cenários 1 a 9 da US1 e nomes citando RF-01, RF-03 e RF-04:
+- [ ] T046 [P] [US1] Escrever services/catalog/test/integration/http/organizer-create-publish.spec.ts com os cenários 1 a 9 da US1, para provar RF-01, RF-03 e RF-04:
   - Criar evento → 201 com `status: DRAFT` e `lots: []`.
   - Criar lote em rascunho → 201 com `totalQuantity: 100`, `reserved: 0`, `sold: 0`, `available: 100` e `onSale: false`.
   - Publicar → 200 `PUBLISHED`.
@@ -224,8 +226,8 @@ exatamente quando RN-08 é satisfeita.
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T055 [P] [US2] Escrever services/catalog/test/unit/application/list-public-events.spec.ts e services/catalog/test/unit/application/get-public-event.spec.ts com os fakes de T017 e nomes citando RF-07, RF-08, RN-07 e RN-08: read model `null` → `EVENT_NOT_FOUND` (o filtro por `PUBLISHED` é contrato da porta, provado contra o banco em T038 e T056; R7); a listagem repassa a paginação e devolve `items`, `page`, `pageSize` e `hasNext`; cada lote com `onSale`, `available` e `outOfStock` calculados pelas funções de T012 com o relógio fixo; a visão não tem `reserved`, `sold`, `totalQuantity` nem a janela
-- [ ] T056 [P] [US2] Escrever services/catalog/test/integration/http/public-events.spec.ts com os cenários 1 a 7 da US2, nomes citando RF-07, RF-08, RN-07 e RN-08, relógio fixo e fixtures:
+- [ ] T055 [P] [US2] Escrever services/catalog/test/unit/application/list-public-events.spec.ts e services/catalog/test/unit/application/get-public-event.spec.ts com os fakes de T017, para provar RF-07, RF-08, RN-07 e RN-08: read model `null` → `EVENT_NOT_FOUND` (o filtro por `PUBLISHED` é contrato da porta, provado contra o banco em T038 e T056; R7); a listagem repassa a paginação e devolve `items`, `page`, `pageSize` e `hasNext`; cada lote com `onSale`, `available` e `outOfStock` calculados pelas funções de T012 com o relógio fixo; a visão não tem `reserved`, `sold`, `totalQuantity` nem a janela
+- [ ] T056 [P] [US2] Escrever services/catalog/test/integration/http/public-events.spec.ts com os cenários 1 a 7 da US2, para provar RF-07, RF-08, RN-07 e RN-08, com relógio fixo e fixtures:
   - Só `PUBLISHED` na listagem, por `startsAt` e `id`.
   - `onSale: true` dentro da janela com disponível, e `onSale: false` antes e depois da janela.
   - `SOLD_OUT` com vendido igual ao total, e `TEMPORARILY_UNAVAILABLE` com reservado 10 e vendido 90 de 100, ambos com `available: 0`.
@@ -259,14 +261,14 @@ RN-06 permitem.
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T062 [P] [US3] Escrever services/catalog/test/unit/domain/event-maintenance.spec.ts com nomes citando RN-03 e RN-05:
+- [ ] T062 [P] [US3] Escrever services/catalog/test/unit/domain/event-maintenance.spec.ts para provar RN-03 e RN-05:
   - `updateDetails` em `DRAFT` altera qualquer campo, inclusive `startsAt` para o passado.
   - Em `PUBLISHED` e `CLOSED`, só `description`. A presença de `name`, `venue` ou `startsAt` recusa a alteração inteira com `EVENT_FIELD_NOT_EDITABLE`, um detalhe por campo, mesmo com valor igual ao atual.
   - `description: null` limpa a descrição.
   - Novo `startsAt` anterior ao fim da janela de algum lote → `EVENT_START_CONFLICTS_WITH_LOTS` com os ids (cenário 3: fim às 20h, novo início às 19h). Fim igual ao novo início é aceito.
   - A regra de status vem antes de RN-05.
   - `ensureDeletable` passa só em `DRAFT`; senão, `EVENT_NOT_DELETABLE` com `currentStatus`.
-- [ ] T063 [P] [US3] Escrever services/catalog/test/unit/domain/lot-maintenance.spec.ts com nomes citando RN-04, RN-05, RN-06, RN-07 e FR-015:
+- [ ] T063 [P] [US3] Escrever services/catalog/test/unit/domain/lot-maintenance.spec.ts para provar RN-04, RN-05, RN-06, RN-07 e FR-015:
   - `updateLot` de lote inexistente ou de outro evento → `LOT_NOT_FOUND`, inclusive em `CLOSED` (existência antes das regras).
   - Em `CLOSED` → `LOTS_FROZEN`, antes das regras do lote.
   - O resultado mesclado é validado por RN-04, RN-05 e RN-06, nessa ordem.
@@ -275,7 +277,7 @@ RN-06 permitem.
   - `removeLot` em `CLOSED` → `LOTS_FROZEN`; com reserva ou venda → `LOT_NOT_REMOVABLE`.
   - Sem reserva nem venda, `removeLot` remove e registra o id em `removedLotIds`, inclusive o último lote de evento `PUBLISHED` (Edge Cases).
 - [ ] T064 [P] [US3] Escrever services/catalog/test/unit/application/update-event.spec.ts, services/catalog/test/unit/application/delete-event.spec.ts, services/catalog/test/unit/application/update-lot.spec.ts, services/catalog/test/unit/application/remove-lot.spec.ts e services/catalog/test/unit/application/list-organizer-events.spec.ts com os fakes de T017: evento inexistente → `EVENT_NOT_FOUND`; a exclusão chama `ensureDeletable` antes de `delete`; uma recusa não grava nada; a listagem repassa filtro e paginação e devolve `page` e `pageSize` (RF-02, RF-03, RF-06)
-- [ ] T065 [P] [US3] Escrever services/catalog/test/integration/http/organizer-maintenance.spec.ts com os cenários 2 a 10 da US3 e nomes citando RF-02 e RF-03, usando fixtures para os eventos em `PUBLISHED` e `CLOSED`:
+- [ ] T065 [P] [US3] Escrever services/catalog/test/integration/http/organizer-maintenance.spec.ts com os cenários 2 a 10 da US3, para provar RF-02 e RF-03, usando fixtures para os eventos em `PUBLISHED` e `CLOSED`:
   - Alteração do evento aceita e recusada conforme o status, e conflito do início com lote.
   - Exclusão → 204, e o evento e os lotes somem do banco. Exclusão fora de `DRAFT` → 422.
   - Alteração de lote recalcula `available`.
@@ -390,9 +392,9 @@ que nenhuma transição a partir de `CLOSED` é aceita.
 
 ### Tests for User Story 4 ⚠️
 
-- [ ] T083 [P] [US4] Escrever services/catalog/test/unit/domain/event-close.spec.ts com nomes citando RN-01, RN-07 e RN-08: `close()` em `PUBLISHED` → `CLOSED`, sem alterar `reserved` nem `sold` de um lote preparado com reservado 10 e vendido 5; em `DRAFT` e em `CLOSED` → `INVALID_STATUS_TRANSITION` com `currentStatus`; `publish` depois do encerramento → `INVALID_STATUS_TRANSITION`; depois do encerramento, `isOnSale` é falso para todo lote (FR-004)
+- [ ] T083 [P] [US4] Escrever services/catalog/test/unit/domain/event-close.spec.ts para provar RN-01, RN-07 e RN-08: `close()` em `PUBLISHED` → `CLOSED`, sem alterar `reserved` nem `sold` de um lote preparado com reservado 10 e vendido 5; em `DRAFT` e em `CLOSED` → `INVALID_STATUS_TRANSITION` com `currentStatus`; `publish` depois do encerramento → `INVALID_STATUS_TRANSITION`; depois do encerramento, `isOnSale` é falso para todo lote (FR-004)
 - [ ] T084 [P] [US4] Escrever services/catalog/test/unit/application/close-event.spec.ts com os fakes de T017: evento inexistente → `EVENT_NOT_FOUND`; uma recusa não grava nada (RF-05)
-- [ ] T085 [P] [US4] Escrever services/catalog/test/integration/http/organizer-close.spec.ts com os cenários 1 a 5 da US4 e nomes citando RF-05, usando fixtures e relógio fixo:
+- [ ] T085 [P] [US4] Escrever services/catalog/test/integration/http/organizer-close.spec.ts com os cenários 1 a 5 da US4, para provar RF-05, usando fixtures e relógio fixo:
   - Encerrar → 200 `CLOSED`. O evento some de `GET /events`, e `GET /events/{eventId}` responde 404.
   - Encerrar rascunho, e encerrar ou publicar de novo → 422 `INVALID_STATUS_TRANSITION` com `currentStatus`.
   - O lote preparado com reservado 10 e vendido 5 mantém os dois valores no banco.
@@ -425,8 +427,8 @@ zero, a consulta devolve números que obedecem RN-07 em todos os casos.
 
 ### Tests for User Story 5 ⚠️
 
-- [ ] T090 [P] [US5] Escrever services/catalog/test/unit/application/get-organizer-event.spec.ts com os fakes de T017 e nomes citando RF-09 e RN-07: evento inexistente → `EVENT_NOT_FOUND`; lote com total 100, reservado 10 e vendido 25 → `available: 65`; `onSale` pelas funções de T012; lotes ordenados por `salesStartsAt` e `id`
-- [ ] T091 [P] [US5] Escrever services/catalog/test/integration/http/organizer-stock.spec.ts com os cenários 1 a 5 da US5 e nomes citando RF-09, RN-06 e RN-07, usando fixtures:
+- [ ] T090 [P] [US5] Escrever services/catalog/test/unit/application/get-organizer-event.spec.ts com os fakes de T017, para provar RF-09 e RN-07: evento inexistente → `EVENT_NOT_FOUND`; lote com total 100, reservado 10 e vendido 25 → `available: 65`; `onSale` pelas funções de T012; lotes ordenados por `salesStartsAt` e `id`
+- [ ] T091 [P] [US5] Escrever services/catalog/test/integration/http/organizer-stock.spec.ts com os cenários 1 a 5 da US5, para provar RF-09, RN-06 e RN-07, usando fixtures:
   - Lote novo com total 100 → `reserved: 0`, `sold: 0`, `available: 100`.
   - Total alterado para 80 pela fixture → `available: 80`. A alteração pela rota do organizador, como no cenário 2 da US5, é provada em T095.
   - Total 100, reservado 10 e vendido 25 → `available: 65`.
@@ -454,7 +456,7 @@ zero, a consulta devolve números que obedecem RN-07 em todos os casos.
   - Em cada schema: nomes das propriedades, `required`, tipo, anulabilidade e limites (`minimum`, `maximum`, `minLength`, `maxLength`).
   - A anulabilidade é normalizada entre `type: [..., 'null']`, do OpenAPI 3.1 do contrato, e `nullable: true`, se o `@nestjs/swagger` gerar 3.0.
 - [ ] T095 [P] Escrever services/catalog/test/integration/http/journey.spec.ts (SC-001, SC-004, cenário 2 da US5), com relógio fixo e só pelas rotas: criar evento, criar lote e publicar em três operações; a consulta pública seguinte mostra o evento e o lote com `onSale: true`; alterar o total para 80 e ver `available: 80` na visão do organizador; encerrar e ver o evento sumir da vitrine
-- [ ] T096 [P] Escrever services/catalog/test/unit/traceability/requirement-ids.spec.ts (SC-008, FR-033), que lê os arquivos de services/catalog/test/ e falha se algum de RF-01 a RF-09 não aparecer no título de um `describe`, `it` ou `test`, ou se algum de RN-01 a RN-08 não aparecer no título de um teste em `test/unit/`
+- [ ] T096 [P] Criar specs/001-event-catalog/traceability.md (SC-008, FR-033), com uma tabela que liga cada requisito de RF-01 a RF-09 e cada regra de RN-01 a RN-08 ao arquivo e ao nome dos testes que o provam, com pelo menos um teste unitário para cada RN, conferindo cada linha contra a suíte passando (Princípio VII)
 - [ ] T097 Atualizar README.md: seção "Como rodar" com `docker compose up -d --wait`, o valor de desenvolvimento da API key e como trocá-lo sem editar arquivo versionado, o link para specs/001-event-catalog/quickstart.md e os comandos de teste; status do bloco 001 na tabela "Progresso" (RNF-13, SC-006; Constituição, Fluxo de Desenvolvimento)
 - [ ] T098 Executar specs/001-event-catalog/quickstart.md, passos 1 a 7, a partir de um clone limpo, e corrigir qualquer divergência: no código, ou no quickstart.md se o roteiro estiver errado (SC-006, cenário 1 da US6)
 - [ ] T099 Marcar `[x]` em docs/requisitos.md só nos itens de RF-01 a RF-09 e de RN-01 a RN-08 que estão implementados e com teste passando, depois de T098 (Princípio VII; Constituição, Fluxo de Desenvolvimento). A tabela de RNF não tem checkbox
@@ -621,5 +623,4 @@ Cada incremento termina com os testes da história passando e não quebra os ant
     `validation.ts`, `json-body.decorator.ts`, `pagination.query.ts`, os módulos
     `organizer.module.ts` e `public.module.ts` e os arquivos de `infrastructure/health/`;
   - em `test/`: `unit/architecture/`, `unit/infrastructure/`, `unit/support/`,
-    `unit/traceability/`, `support/global-setup.ts`, `support/global-teardown.ts` e
-    `support/probe.controller.ts`.
+    `support/global-setup.ts`, `support/global-teardown.ts` e `support/probe.controller.ts`.

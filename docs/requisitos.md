@@ -7,7 +7,7 @@ Sistema de venda de ingressos com lotes de estoque limitado, construído em micr
 ## Como usar este documento
 
 - Cada **bloco** abaixo vira uma feature no Spec Kit: um `/speckit.specify`, uma branch e uma pasta em `specs/`.
-- Os IDs (RF, RN, RNF) são citados nos specs para manter a rastreabilidade entre requisito, spec, task e código.
+- Os IDs (RF, RN, RNF) são citados nos specs e nas tasks para manter a rastreabilidade. O código e os testes não citam IDs.
 - O checkbox só é marcado quando o requisito está implementado **e** com teste passando.
 
 **Legenda:** RF = requisito funcional (o que o sistema faz) · RN = regra de negócio (restrição que o domínio impõe) · RNF = requisito não funcional (como o sistema precisa se comportar).

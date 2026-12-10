@@ -64,7 +64,7 @@ Cada decisão é rastreável do requisito até o commit:
 | Spec, plano e tarefas de cada feature | `specs/` |
 | Decisões de arquitetura (ADRs) | `docs/adr/` |
 
-Os testes que provam uma regra citam o ID dela (por exemplo, `RN-10`), então dá para ir do requisito direto ao teste que o garante.
+O código se explica sozinho: os nomes dos testes descrevem o comportamento verificado, sem citar IDs da documentação. Qual teste prova cada requisito fica registrado na pasta da feature, em `specs/`.
 
 ## Progresso
 

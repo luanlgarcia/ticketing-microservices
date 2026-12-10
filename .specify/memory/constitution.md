@@ -140,7 +140,10 @@ onde cada decisão mora, o que conta tanto quanto o código num projeto de portf
   em memória (SQLite, banco simulado, broker falso) não contam como teste de integração.
 - O fluxo de compra DEVE ter teste e2e que atravessa os três serviços, obrigatório a partir do
   bloco 003, quando o fluxo fica completo.
-- Teste que prova uma regra DEVE citar o ID dela (por exemplo, `RN-10`) na descrição.
+- O código DEVE ser entendido sem consultar a spec. Nome de teste e comentário NÃO DEVEM citar
+  IDs de requisito, tarefa, ADR ou princípio: o nome do teste descreve, em inglês, o
+  comportamento verificado, e o comentário explica o próprio código.
+- A pasta da feature em `specs/` DEVE registrar qual teste prova cada requisito e cada regra.
 - Tarefa sem teste passando não está concluída. Requisito só é marcado em `docs/requisitos.md`
   quando está implementado e com teste passando.
 - O CI DEVE rodar lint, verificação de tipos e os testes unitários, de integração e e2e em todo
@@ -156,8 +159,8 @@ e reentrega. O teste é a evidência que o projeto entrega.
 - Fora de escopo, sem exceção: frontend de qualquer tipo, autenticação além da API key do
   organizador (rotas do comprador são abertas), dashboard e Grafana, e os demais itens da seção
   "Fora de escopo" de `docs/requisitos.md`.
-- Nada DEVE ser implementado sem requisito correspondente em `docs/requisitos.md`. Spec, tarefa e
-  código citam o ID do requisito que atendem.
+- Nada DEVE ser implementado sem requisito correspondente em `docs/requisitos.md`. Spec, plan e
+  tarefas citam o ID do requisito que atendem; o código não cita (Princípio VII).
 - Para incluir algo novo, o requisito entra antes em `docs/requisitos.md`, em commit próprio.
 - Complexidade nova DEVE ter justificativa registrada em ADR antes de ser implementada. Conta
   como complexidade nova: componente de infraestrutura além de PostgreSQL e RabbitMQ, serviço
@@ -252,5 +255,6 @@ comportamento estranho no meio do fluxo.
 | Versão | Data | Motivo |
 |---|---|---|
 | 1.0.0 | 2026-11-04 | Ratificação: nove princípios, restrições técnicas, fluxo de desenvolvimento e governança. |
+| 2.0.0 | 2026-12-10 | Código sem IDs da spec (Princípios VII e VIII): nomes de teste e comentários deixam de citar requisitos, e a ligação entre requisito e teste passa a ficar em `specs/`. É MAJOR porque inverte uma regra do Princípio VII. |
 
-**Versão**: 1.0.0 | **Ratificada em**: 2026-11-04 | **Última emenda**: 2026-11-04
+**Versão**: 2.0.0 | **Ratificada em**: 2026-11-04 | **Última emenda**: 2026-12-10
