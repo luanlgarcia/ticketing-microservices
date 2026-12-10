@@ -4,7 +4,7 @@
 
 ## Status
 
-Proposto
+Aceito
 
 ## Contexto
 
@@ -21,7 +21,7 @@ mensageria como biblioteca que define a forma do código, e por isso a escolha e
 
 - **Biblioteca.** Os serviços usam **`amqplib`** como cliente AMQP, envolvido por
   **`amqp-connection-manager`** para reconexão automática. O uso fica restrito à
-  infraestrutura, atrás de portas definidas pelo domínio e pelos casos de uso.
+  infraestrutura, atrás de portas definidas pelo domínio.
 - **No 001.** O `catalog` só abre e mantém a conexão, e a prontidão usa `isConnected()`. Nenhuma
   fila, exchange ou consumidor é declarado.
 - **No 002.** A topologia (exchanges, filas, DLQ), o formato das mensagens e o relay do outbox são

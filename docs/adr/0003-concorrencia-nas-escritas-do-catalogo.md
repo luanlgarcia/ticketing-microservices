@@ -4,7 +4,7 @@
 
 ## Status
 
-Proposto
+Aceito
 
 ## Contexto
 
