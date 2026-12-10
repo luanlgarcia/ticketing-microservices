@@ -7,8 +7,8 @@ export interface LotProps {
     totalQuantity: number;
     reserved: number;
     sold: number;
-    salesStartAt: Date;
-    salesEndAt: Date;
+    salesStartsAt: Date;
+    salesEndsAt: Date;
 }
 
 export class Lot{
@@ -48,11 +48,11 @@ export class Lot{
         return this.props.sold;
     }
 
-    get salesStartAt(): Date {
-        return this.props.salesStartAt;
+    get salesStartsAt(): Date {
+        return this.props.salesStartsAt;
     }
 
-    get salesEndAt(): Date {
-        return this.props.salesEndAt;
+    get salesEndsAt(): Date {
+        return this.props.salesEndsAt;
     }
 }

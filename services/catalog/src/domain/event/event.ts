@@ -7,7 +7,7 @@ export interface EventProps {
     name: string;
     description: string | null;
     venue: string;
-    startAt: Date;
+    startsAt: Date;
     status: EventStatus;
 }
 
@@ -45,8 +45,8 @@ export class Event {
         return this.props.venue;
     }
 
-    get startAt(): Date {
-        return this.props.startAt;
+    get startsAt(): Date {
+        return this.props.startsAt;
     }
 
     get status(): EventStatus {

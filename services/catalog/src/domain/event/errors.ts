@@ -25,7 +25,7 @@ export class InvalidStatusTransitionError extends DomainError {
     readonly code = 'INVALID_STATUS_TRANSITION';
 
     constructor(currentStatus: EventStatus){
-        super(`Transition not allowed from ${currentStatus}`, [{ reason: 'INVALID_STATUS_TRANSITION', currentStatus }]);
+        super(`Transition not allowed from ${currentStatus}`, [{ reason: 'STATUS_NOT_ALLOWED', currentStatus }]);
     }
 }
 
