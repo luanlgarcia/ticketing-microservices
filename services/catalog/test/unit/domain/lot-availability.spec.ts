@@ -9,52 +9,49 @@ function lot(totalQuantity: number, reserved: number, sold: number) {
   return { totalQuantity, reserved, sold, salesStartsAt: SALES_STARTS_AT, salesEndsAt: SALES_ENDS_AT };
 }
 
-describe('Disponível e esgotamento (RN-07, FR-019)', () => {
+describe('Lot stock', () => {
   it.each([
-    [100, 0, 0, 100, null],
-    [100, 10, 25, 65, null],
-    [100, 0, 100, 0, 'SOLD_OUT'],
-    [100, 10, 90, 0, 'TEMPORARILY_UNAVAILABLE'],
-    [30, 30, 0, 0, 'TEMPORARILY_UNAVAILABLE'],
-  ])(
-    'RN-07: total %i, reservado %i e vendido %i dão disponível %i e rótulo %s',
-    (total, reserved, sold, expectedAvailable, expectedLabel) => {
-      const subject = lot(total, reserved, sold);
+    { scenario: 'nothing was reserved or sold', total: 100, reserved: 0, sold: 0, tickets: 100, label: null },
+    { scenario: 'some tickets were reserved or sold', total: 100, reserved: 10, sold: 25, tickets: 65, label: null },
+    { scenario: 'every ticket was sold', total: 100, reserved: 0, sold: 100, tickets: 0, label: 'SOLD_OUT' },
+    { scenario: 'the last tickets are reserved', total: 100, reserved: 10, sold: 90, tickets: 0, label: 'TEMPORARILY_UNAVAILABLE' },
+    { scenario: 'every ticket is reserved', total: 30, reserved: 30, sold: 0, tickets: 0, label: 'TEMPORARILY_UNAVAILABLE' },
+  ])('should have $tickets tickets available and label $label when $scenario', ({ total, reserved, sold, tickets, label }) => {
+    const subject = lot(total, reserved, sold);
 
-      expect(available(subject)).toBe(expectedAvailable);
-      expect(outOfStock(subject)).toBe(expectedLabel);
-    },
-  );
+    expect(available(subject)).toBe(tickets);
+    expect(outOfStock(subject)).toBe(label);
+  });
 
-  it('FR-019: o rótulo não depende da janela nem do status', () => {
+  it('should keep the sold out label outside the sales window', () => {
     const soldOut = { ...lot(100, 0, 100), salesStartsAt: new Date('2020-01-01T00:00:00Z'), salesEndsAt: new Date('2020-01-02T00:00:00Z') };
 
     expect(outOfStock(soldOut)).toBe('SOLD_OUT');
   });
 });
 
-describe('À venda (RN-08)', () => {
-  it('RN-08: está à venda dentro da janela, publicado e com disponível', () => {
+describe('Lot on sale', () => {
+  it('should be on sale inside the sales window of a published event with tickets available', () => {
     expect(isOnSale('PUBLISHED', lot(100, 0, 0), INSIDE_WINDOW)).toBe(true);
   });
 
-  it('RN-08: está à venda quando agora é exatamente o início da janela', () => {
+  it('should be on sale at the exact start of the sales window', () => {
     expect(isOnSale('PUBLISHED', lot(100, 0, 0), SALES_STARTS_AT)).toBe(true);
   });
 
-  it('RN-08: não está à venda quando agora é exatamente o fim da janela', () => {
+  it('should not be on sale at the exact end of the sales window', () => {
     expect(isOnSale('PUBLISHED', lot(100, 0, 0), SALES_ENDS_AT)).toBe(false);
   });
 
-  it('RN-08: não está à venda antes da janela', () => {
+  it('should not be on sale before the sales window starts', () => {
     expect(isOnSale('PUBLISHED', lot(100, 0, 0), new Date('2027-02-28T12:00:00.000Z'))).toBe(false);
   });
 
-  it.each<EventStatus>(['DRAFT', 'CLOSED'])('RN-08: não está à venda com o evento em %s', (status) => {
+  it.each<EventStatus>(['DRAFT', 'CLOSED'])('should not be on sale when the event is %s', (status) => {
     expect(isOnSale(status, lot(100, 0, 0), INSIDE_WINDOW)).toBe(false);
   });
 
-  it('RN-08: não está à venda com disponível zero', () => {
+  it('should not be on sale when there are no tickets available', () => {
     expect(isOnSale('PUBLISHED', lot(100, 10, 90), INSIDE_WINDOW)).toBe(false);
   });
 });

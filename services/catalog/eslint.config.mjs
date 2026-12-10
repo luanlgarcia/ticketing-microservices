@@ -3,7 +3,7 @@ import eslint from '@eslint/js';
 import { defineConfig } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 
-// Pacotes de framework, banco, broker, validação e log (Princípio VI, R18).
+// Pacotes de framework, banco, broker, validação e log, proibidos no domínio e nos casos de uso.
 // Ficam em `patterns`, e não em `paths`, porque `paths` só casa o nome exato
 // e o Drizzle é importado por subcaminho (drizzle-orm/pg-core).
 const frameworkPackages = [
@@ -27,7 +27,7 @@ const frameworkPackages = [
 ];
 
 const frameworkMessage =
-  'Domínio e casos de uso não dependem de framework, banco, broker, validação nem log (Princípio VI).';
+  'Domínio e casos de uso não dependem de framework, banco, broker, validação nem log.';
 
 export default defineConfig(
   {
@@ -39,7 +39,7 @@ export default defineConfig(
     rules: {
       'no-restricted-globals': [
         'error',
-        { name: 'Event', message: 'Importe o agregado Event de src/domain/event/event.ts (R3).' },
+        { name: 'Event', message: 'Este é o Event global do Node. Importe o agregado de src/domain/event/event.ts.' },
       ],
     },
   },
@@ -53,7 +53,7 @@ export default defineConfig(
             { group: frameworkPackages, message: frameworkMessage },
             {
               group: ['**/application', '**/application/**', '**/infrastructure', '**/infrastructure/**'],
-              message: 'O domínio não importa casos de uso nem infraestrutura (Princípio VI).',
+              message: 'O domínio não importa casos de uso nem infraestrutura.',
             },
           ],
         },
@@ -70,7 +70,7 @@ export default defineConfig(
             { group: frameworkPackages, message: frameworkMessage },
             {
               group: ['**/infrastructure', '**/infrastructure/**'],
-              message: 'Casos de uso não importam infraestrutura; dependem das portas do domínio (Princípio VI).',
+              message: 'Casos de uso não importam infraestrutura; dependem das portas do domínio.',
             },
           ],
         },

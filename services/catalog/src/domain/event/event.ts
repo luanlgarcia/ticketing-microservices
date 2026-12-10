@@ -13,7 +13,7 @@ export interface EventProps {
 
 export interface RehydrateEventProps extends EventProps {
     lots: readonly Lot[];
-    // Só os testes do repositório passam este campo, enquanto removeLot (T069) não existe.
+    // Preenchido só em testes, para simular um agregado com lotes já removidos.
     removedLotIds?: readonly string[];
 }
 

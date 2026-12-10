@@ -1,4 +1,4 @@
-// Espelha o schema ErrorDetail de contracts/catalog-http.openapi.yaml.
+// Detalhe de uma recusa: o motivo, legível por máquina, e os dados que ajudam a corrigi-la.
 
 export interface ErrorDetail {
     reason: string;

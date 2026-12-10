@@ -65,7 +65,7 @@ export class EventStartConflictsWithLotsError extends DomainError {
   readonly code = 'EVENT_START_CONFLICTS_WITH_LOTS';
 
   constructor(lotIds: string[]) {
-    // O contrato pede os ids em ordem crescente; ordenar aqui vale para todo chamador.
+    // A API devolve os ids em ordem crescente; ordenar aqui vale para todo chamador.
     super('New start is before the end of some sales window', [
       { reason: 'LOT_WINDOW_ENDS_AFTER_START', lotIds: [...lotIds].sort() },
     ]);

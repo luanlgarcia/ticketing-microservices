@@ -1,4 +1,4 @@
-// RASCUNHO = DRAFT, PUBLICADO = PUBLISHED, ENCERRADO = CLOSED (mapeamento de termos do plan).
+// Ciclo de vida do evento, sem volta: DRAFT → PUBLISHED → CLOSED.
 
 export const EVENT_STATUSES = ['DRAFT', 'PUBLISHED', 'CLOSED'] as const;
 

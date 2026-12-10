@@ -51,25 +51,25 @@ const importOf = (moduleName: string): string => `import '${moduleName}';\n`;
 
 const blockedImports: Array<[string, LintCase]> = [
   ...FRAMEWORK_IMPORTS.flatMap((moduleName): Array<[string, LintCase]> => [
-    [`${moduleName} em src/domain/`, { file: DOMAIN_FILE, code: importOf(moduleName) }],
-    [`${moduleName} em src/application/`, { file: APPLICATION_FILE, code: importOf(moduleName) }],
+    [`${moduleName} inside src/domain/`, { file: DOMAIN_FILE, code: importOf(moduleName) }],
+    [`${moduleName} inside src/application/`, { file: APPLICATION_FILE, code: importOf(moduleName) }],
   ]),
   [
-    'infrastructure/ em src/application/',
+    'infrastructure/ inside src/application/',
     { file: APPLICATION_FILE, code: importOf('../../infrastructure/database/schema') },
   ],
   [
-    'application/ em src/domain/',
+    'application/ inside src/domain/',
     { file: DOMAIN_FILE, code: importOf('../../application/commands/create-event') },
   ],
   [
-    'infrastructure/ em src/domain/',
+    'infrastructure/ inside src/domain/',
     { file: DOMAIN_FILE, code: importOf('../../infrastructure/database/schema') },
   ],
 ];
 
 const allowedImports: Array<[string, LintCase]> = FRAMEWORK_IMPORTS.map((moduleName) => [
-  `${moduleName} em src/infrastructure/`,
+  `${moduleName} inside src/infrastructure/`,
   { file: INFRASTRUCTURE_FILE, code: importOf(moduleName) },
 ]);
 
@@ -78,7 +78,7 @@ const globalEventUsages: Array<[string, LintCase]> = [DOMAIN_FILE, INFRASTRUCTUR
   { file, code: "export const created = new Event('created');\n" },
 ]);
 
-describe('RNF-14: regra de dependência entre camadas (Princípio VI, R18)', () => {
+describe('Layer dependency rules', () => {
   const results = new Map<LintCase, RuleIds>();
 
   beforeAll(() => {
@@ -86,15 +86,15 @@ describe('RNF-14: regra de dependência entre camadas (Princípio VI, R18)', () 
     lintAll(cases).forEach((ruleIds, index) => results.set(cases[index], ruleIds));
   }, 60_000);
 
-  it.each(blockedImports)('RNF-14: import de %s falha o lint', (_name, lintCase) => {
+  it.each(blockedImports)('should not be able to import %s', (_name, lintCase) => {
     expect(results.get(lintCase)).toContain('no-restricted-imports');
   });
 
-  it.each(allowedImports)('RNF-14: import de %s passa no lint', (_name, lintCase) => {
+  it.each(allowedImports)('should be able to import %s', (_name, lintCase) => {
     expect(results.get(lintCase)).toEqual([]);
   });
 
-  it.each(globalEventUsages)('RNF-14: o global Event falha o lint em %s (R3)', (_name, lintCase) => {
+  it.each(globalEventUsages)('should not be able to use the global Event inside %s', (_name, lintCase) => {
     expect(results.get(lintCase)).toContain('no-restricted-globals');
   });
 });

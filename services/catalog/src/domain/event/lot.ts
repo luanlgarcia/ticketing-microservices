@@ -12,7 +12,7 @@ export interface LotProps {
 }
 
 export class Lot{
-    // Não é readonly: a alteração de lote (T069) troca o estado inteiro.
+    // Não é readonly: alterar o lote troca o estado inteiro.
     private constructor(private props: LotProps) {}
 
     // Reconstrói a partir do banco, sem revalidar: o que foi gravado já passou pelas regras.
