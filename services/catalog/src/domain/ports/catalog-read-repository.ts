@@ -1,9 +1,6 @@
-
-
-// Dados crus: os valores derivados (disponível, à venda, esgotamento) são calculados
-
 import { EventStatus } from "../event/event-status";
 
+// Dados crus: os valores derivados (disponível, à venda, esgotamento) são calculados
 // pelas funções de lot-availability.ts, nunca pelo adaptador.
 export interface LotReadModel {
     id: string;

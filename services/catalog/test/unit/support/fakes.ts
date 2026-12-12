@@ -4,7 +4,7 @@ import { CatalogReadRepository, EventListItem, EventReadModel, OrganizerPageRequ
 import { Clock } from "../../../src/domain/ports/clock";
 import { EventRepository } from "../../../src/domain/ports/event-repository";
 import { IdGenerator } from "../../../src/domain/ports/id-generator";
-import { TransactionalRepsitories, UnitOfWork } from "../../../src/domain/ports/unit-of-work";
+import { TransactionalRepositories, UnitOfWork } from "../../../src/domain/ports/unit-of-work";
 
 
 // Substitutos em memória, só para os testes unitários dos casos de uso.
@@ -124,7 +124,7 @@ class InMemoryEventRepository implements EventRepository {
 export class InMemoryUnitOfWork implements UnitOfWork {
     constructor(readonly store: InMemoryCatalogStore) {}
 
-    async run<T>(work: (repos: TransactionalRepsitories) => Promise<T>): Promise<T> {
+    async run<T>(work: (repos: TransactionalRepositories) => Promise<T>): Promise<T> {
         const staged = this.store.stage();
         const result = await work({ events: new InMemoryEventRepository(staged) });
         // Só chega aqui se `work` não lançou: igual a um commit.
