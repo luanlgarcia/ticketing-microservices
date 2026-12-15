@@ -1,5 +1,15 @@
 import { plainToInstance, Transform, type ClassConstructor } from 'class-transformer';
-import { IsIn, IsInt, IsNotEmpty, IsUrl, Max, Min, MinLength, validateSync, type ValidationError } from 'class-validator';
+import {
+  IsIn,
+  IsInt,
+  IsNotEmpty,
+  IsUrl,
+  Max,
+  Min,
+  MinLength,
+  validateSync,
+  type ValidationError,
+} from 'class-validator';
 
 export const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace'] as const;
 export type LogLevel = (typeof LOG_LEVELS)[number];
@@ -11,7 +21,10 @@ const REQUIRED = 'is required';
 // Variáveis do catalog-migrate.
 export class MigrateEnv {
   @IsNotEmpty({ message: REQUIRED })
-  @IsUrl({ protocols: ['postgres'], require_protocol: true, require_tld: false }, { message: 'must be a postgres:// URL' })
+  @IsUrl(
+    { protocols: ['postgres'], require_protocol: true, require_tld: false },
+    { message: 'must be a postgres:// URL' },
+  )
   DATABASE_URL!: string;
 
   @IsNotEmpty({ message: REQUIRED })
@@ -22,14 +35,19 @@ export class MigrateEnv {
 // Variáveis do serviço: as do migrate e mais estas.
 export class CatalogEnv extends MigrateEnv {
   @IsNotEmpty({ message: REQUIRED })
-  @Transform(({ value }) => (typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value))
+  @Transform(({ value }) =>
+    typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value,
+  )
   @IsInt({ message: 'must be an integer between 1 and 65535' })
   @Min(1, { message: 'must be an integer between 1 and 65535' })
   @Max(65535, { message: 'must be an integer between 1 and 65535' })
   PORT!: number;
 
   @IsNotEmpty({ message: REQUIRED })
-  @IsUrl({ protocols: ['amqp'], require_protocol: true, require_tld: false }, { message: 'must be an amqp:// URL' })
+  @IsUrl(
+    { protocols: ['amqp'], require_protocol: true, require_tld: false },
+    { message: 'must be an amqp:// URL' },
+  )
   RABBITMQ_URL!: string;
 
   @IsNotEmpty({ message: REQUIRED })
@@ -44,7 +62,9 @@ export interface ConfigProblem {
 
 export class ConfigValidationError extends Error {
   constructor(readonly problems: ConfigProblem[]) {
-    super(`Invalid configuration: ${problems.map(({ variable, reason }) => `${variable} ${reason}`).join('; ')}`);
+    super(
+      `Invalid configuration: ${problems.map(({ variable, reason }) => `${variable} ${reason}`).join('; ')}`,
+    );
     this.name = 'ConfigValidationError';
   }
 }
@@ -56,7 +76,10 @@ function toProblem(error: ValidationError): ConfigProblem {
 }
 
 // Usada no boot, no catalog-migrate e no ConfigModule.forRoot({ validate }).
-export function validateEnv<T extends object>(schema: ClassConstructor<T>, env: Record<string, unknown>): T {
+export function validateEnv<T extends object>(
+  schema: ClassConstructor<T>,
+  env: Record<string, unknown>,
+): T {
   const config = plainToInstance(schema, env);
   const errors = validateSync(config);
   if (errors.length > 0) {
@@ -80,6 +103,9 @@ export function formatConfigError(error: ConfigValidationError): string {
   });
 }
 
-export function writeConfigError(error: ConfigValidationError, stream: OutputStream = process.stdout): void {
+export function writeConfigError(
+  error: ConfigValidationError,
+  stream: OutputStream = process.stdout,
+): void {
   stream.write(`${formatConfigError(error)}\n`);
 }

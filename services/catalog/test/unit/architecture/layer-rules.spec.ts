@@ -45,14 +45,23 @@ const DOMAIN_FILE = 'src/domain/event/sample.ts';
 const APPLICATION_FILE = 'src/application/commands/sample.ts';
 const INFRASTRUCTURE_FILE = 'src/infrastructure/database/sample.ts';
 
-const FRAMEWORK_IMPORTS = ['@nestjs/common', 'drizzle-orm', 'drizzle-orm/pg-core', 'drizzle-kit', 'pg'];
+const FRAMEWORK_IMPORTS = [
+  '@nestjs/common',
+  'drizzle-orm',
+  'drizzle-orm/pg-core',
+  'drizzle-kit',
+  'pg',
+];
 
 const importOf = (moduleName: string): string => `import '${moduleName}';\n`;
 
 const blockedImports: Array<[string, LintCase]> = [
   ...FRAMEWORK_IMPORTS.flatMap((moduleName): Array<[string, LintCase]> => [
     [`${moduleName} inside src/domain/`, { file: DOMAIN_FILE, code: importOf(moduleName) }],
-    [`${moduleName} inside src/application/`, { file: APPLICATION_FILE, code: importOf(moduleName) }],
+    [
+      `${moduleName} inside src/application/`,
+      { file: APPLICATION_FILE, code: importOf(moduleName) },
+    ],
   ]),
   [
     'infrastructure/ inside src/application/',
@@ -73,16 +82,17 @@ const allowedImports: Array<[string, LintCase]> = FRAMEWORK_IMPORTS.map((moduleN
   { file: INFRASTRUCTURE_FILE, code: importOf(moduleName) },
 ]);
 
-const globalEventUsages: Array<[string, LintCase]> = [DOMAIN_FILE, INFRASTRUCTURE_FILE].map((file) => [
-  file,
-  { file, code: "export const created = new Event('created');\n" },
-]);
+const globalEventUsages: Array<[string, LintCase]> = [DOMAIN_FILE, INFRASTRUCTURE_FILE].map(
+  (file) => [file, { file, code: "export const created = new Event('created');\n" }],
+);
 
 describe('Layer dependency rules', () => {
   const results = new Map<LintCase, RuleIds>();
 
   beforeAll(() => {
-    const cases = [...blockedImports, ...allowedImports, ...globalEventUsages].map(([, lintCase]) => lintCase);
+    const cases = [...blockedImports, ...allowedImports, ...globalEventUsages].map(
+      ([, lintCase]) => lintCase,
+    );
     lintAll(cases).forEach((ruleIds, index) => results.set(cases[index], ruleIds));
   }, 60_000);
 
@@ -94,7 +104,10 @@ describe('Layer dependency rules', () => {
     expect(results.get(lintCase)).toEqual([]);
   });
 
-  it.each(globalEventUsages)('should not be able to use the global Event inside %s', (_name, lintCase) => {
-    expect(results.get(lintCase)).toContain('no-restricted-globals');
-  });
+  it.each(globalEventUsages)(
+    'should not be able to use the global Event inside %s',
+    (_name, lintCase) => {
+      expect(results.get(lintCase)).toContain('no-restricted-globals');
+    },
+  );
 });

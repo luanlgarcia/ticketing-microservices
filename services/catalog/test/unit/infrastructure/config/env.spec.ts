@@ -74,7 +74,11 @@ describe('Migration environment', () => {
   it('should not be enough to start the service', () => {
     const error = configErrorOf(() => validateEnv(CatalogEnv, migrateEnv));
 
-    expect(error.problems.map(({ variable }) => variable).sort()).toEqual(['ORGANIZER_API_KEY', 'PORT', 'RABBITMQ_URL']);
+    expect(error.problems.map(({ variable }) => variable).sort()).toEqual([
+      'ORGANIZER_API_KEY',
+      'PORT',
+      'RABBITMQ_URL',
+    ]);
   });
 
   it('should not be able to migrate without DATABASE_URL', () => {
@@ -85,7 +89,9 @@ describe('Migration environment', () => {
 });
 
 describe('Configuration error log line', () => {
-  const error = new ConfigValidationError([{ variable: 'ORGANIZER_API_KEY', reason: 'must have at least 32 characters' }]);
+  const error = new ConfigValidationError([
+    { variable: 'ORGANIZER_API_KEY', reason: 'must have at least 32 characters' },
+  ]);
 
   it('should be JSON with time, level, service and msg', () => {
     const line = JSON.parse(formatConfigError(error));
