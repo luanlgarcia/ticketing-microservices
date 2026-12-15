@@ -57,6 +57,9 @@ em `.nvmrc`, `engines` e imagem base).
 - Testcontainers (`@testcontainers/postgresql`, `@testcontainers/rabbitmq`) para integração
   contra PostgreSQL e RabbitMQ reais.
 - ESLint (`no-restricted-imports`) para a regra de dependência entre camadas.
+- Prettier (aspas simples, ponto e vírgula, `trailingComma: all`, largura 100, fim de linha LF)
+  com `eslint-config-prettier`; `npm run lint` também confere a formatação e `npm run format`
+  corrige.
 
 **Target Platform**: containers Linux orquestrados por Docker Compose, com CI em GitHub Actions
 (`ubuntu-24.04`).
