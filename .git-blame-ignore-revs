@@ -1,0 +1,5 @@
+# Commits só de formatação, ignorados pelo git blame e pelo GitHub.
+# Local: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# style(catalog): format code with prettier
+2b6c16de18db632bb6f76bb0cec826938919fb06
