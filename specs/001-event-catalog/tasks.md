@@ -99,7 +99,7 @@ importam do domínio.
   - Para cada id em `removedLotIds`, `save` roda `tx.delete(lots).where(and(eq(lots.id, lotId), eq(lots.eventId, eventId), eq(lots.reserved, 0), eq(lots.sold, 0))).returning({ id: lots.id })` e lança erro (500) se nenhuma linha voltar.
   - `delete` remove o evento, e os lotes saem em cascata.
   - Erros do banco, inclusive `CHECK` violado, sobem sem conversão e viram 500.
-- [ ] T027 Criar services/catalog/src/infrastructure/database/drizzle-catalog-read-repository.ts (FR-018 a FR-022; R7, R14), com o query builder:
+- [x] T027 Criar services/catalog/src/infrastructure/database/drizzle-catalog-read-repository.ts (FR-018 a FR-022; R7, R14), com o query builder:
   - Cada consulta de evento lê evento e lotes de um mesmo snapshot: numa única instrução SQL, ou numa transação `db.transaction(..., { isolationLevel: 'repeatable read', accessMode: 'read only' })`. Os lotes vêm em `asc(lots.salesStartsAt), asc(lots.id)`.
   - `listPublished` e `findPublishedById` só devolvem eventos `PUBLISHED`, como pede o contrato da porta (T016).
   - As listagens ordenam por `asc(events.startsAt), asc(events.id)` e usam `.limit(pageSize + 1).offset((page − 1) × pageSize)` para calcular `hasNext`, sem `COUNT`.
